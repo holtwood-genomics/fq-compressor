@@ -6,8 +6,8 @@
 - Repository: `holtwood-genomics/fq-compressor`
 - Date: 2026-12-08
 - Capability: `ci-quality` / release packaging compatibility
-- Decision note: [.agents/notes/implemented/process/2026-12-08-fully-static-portable-release.md](../../../.agents/notes/implemented/process/2026-12-08-fully-static-portable-release.md)
-- Prior note: [.agents/notes/implemented/process/2026-12-08-portable-release-cxx-runtime.md](../../../.agents/notes/implemented/process/2026-12-08-portable-release-cxx-runtime.md)
+- Decision note: [.agents/notes/implemented/process/2026-12-08-fully-static-portable-release.md](../../../../.agents/notes/implemented/process/2026-12-08-fully-static-portable-release.md)
+- Prior note: [.agents/notes/implemented/process/2026-12-08-portable-release-cxx-runtime.md](../../../../.agents/notes/implemented/process/2026-12-08-portable-release-cxx-runtime.md)
 
 ## Why
 

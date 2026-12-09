@@ -50,7 +50,6 @@
 
 | Date | Change | Capability | Status |
 |---|---|---|---|
-| 2026-12-08 | [fully-static-portable-release](changes/2026-12-08-fully-static-portable-release/proposal.md) | `ci-quality` / release packaging | Implemented; pending review/archive |
 
 ## Archived changes
 
@@ -58,6 +57,7 @@ Completed, merged, and moved under `openspec/changes/archive/`:
 
 | Date | Change | Capability |
 |---|---|---|
+| 2026-12-08 | [fully-static-portable-release](changes/archive/2026-12-08-fully-static-portable-release/proposal.md) | `ci-quality` / release packaging |
 | 2026-08-19 | `freeze-sequential-v2-format` | `archive-format` |
 | 2026-08-19 | `correct-verify-contract` | `archive-format` |
 | 2026-08-19 | `recognize-indexed-fqc-family` | `archive-format` |
