@@ -186,6 +186,20 @@ ID codec 实测见 [2026-11-15-id-codec.md](max-ratio-baselines/2026-11-15-id-co
   样本均验证优于 zstd19。不自研 range coder，不混入有损质量档。
 - 停止条件见 `docs/max-ratio-design.md#13-经验反模式与停止条件`；达不到就缩范围，不堆沉没成本。
 
+## 发布与平台专项 backlog
+
+以下专项不阻塞 v0.2.2 发布；启动时按规模单独走 openspec / 决策笔记，不混入并发课程
+A–H 或压缩比专项进度表。
+
+- **musl 真实性能实验**：搭建 Alpine clang 原生工具链与依赖构建环境，按
+  [building.md](building.md#linux-x86_64-发布构建) 的同编译器、同 `-O3`、A/B 交错
+  多轮协议测量；目标是实证 musl malloc 估计 5-7% 的真实惩罚，再决定是否重开 musl
+  fully static 路线。
+- **aarch64 portable Release**：当前 `clang-release-portable` 只承诺 Linux x86_64；
+  需要单独评估 ARM 发布机的 CPU 调优边界、CI runner/交叉编译供应链与 musl smoke。
+- **stripped 二进制诊断重建脚本**：当前约定是 crash 时从同一 tag 用源码重建未裁剪
+  二进制；若 Release 现场诊断需求出现，补一键脚本产出未裁剪二进制与符号对照材料。
+
 ## 不推荐
 
 - **TBB flow graph / 线程池**：替你管调度，练不到手。

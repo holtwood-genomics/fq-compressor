@@ -93,14 +93,16 @@ CXX=/usr/bin/clang++-18` 固定编译器，避免 Conan 标错 ABI 版本。
 ```bash
 CC=clang CXX=clang++ conan install . --output-folder=build/clang-release-portable \
     --build=missing --lockfile=conan.lock -s build_type=Release -s compiler=clang \
-    -s compiler.version=<本地 clang major> -s compiler.libcxx=libc++ -s compiler.cppstd=23
+    -s compiler.version="$(clang -dumpversion | cut -d. -f1)" \
+    -s compiler.libcxx=libc++ -s compiler.cppstd=23
 ./scripts/build.sh clang-release-portable
 ./scripts/test.sh clang-release-portable
 ./scripts/check_portable_runtime.sh build/clang-release-portable/src/fqc
 ```
 
-`compiler.version` 必须与本地 clang major 一致（`clang -dumpversion | cut -d. -f1`；
-CI 用 18）；缺省时 `build.sh` 会在报错提示中给出已填好本机版本的完整命令。
+`compiler.version` 必须与本地 clang major 一致；示例命令用
+`$(clang -dumpversion | cut -d. -f1)` 动态取值（CI 解析为 18）。缺省时 `build.sh`
+会在报错提示中给出已填好本机版本的完整命令。
 
 **musl 重开前提（测量方法论）**：未来若评估 musl 原生工具链（如 Alpine clang）替代
 glibc 静态链接，必须先做同优化级别对照测量——早期"musl 慢 43%"的结论是 `zig cc`

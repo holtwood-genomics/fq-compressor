@@ -52,18 +52,18 @@ git diff --check HEAD --
 # untracked 文本文件不在 diff 范围内，逐一用 --no-index 对照空文件检查；
 # 无 untracked 或全部干净时静默通过
 untracked_ws=0
-while IFS= read -r f; do
+while IFS= read -r -d '' f; do
     # --no-index 对任何有差异的文件都 exit 1（干净新文件亦然），
-    # 因此按输出内容而非退出码判定 whitespace 问题
-    ws_out="$(git diff --no-index --check /dev/null "$f" 2>/dev/null | grep -E 'trailing whitespace|space before tab' || true)"
+    # 因此按输出内容而非退出码判定；--check 只在 whitespace/conflict-marker
+    # 问题存在时产生输出
+    ws_out="$(git diff --no-index --check /dev/null -- "$f" 2>/dev/null || true)"
     if [[ -n "$ws_out" ]]; then
-        printf '%s
-' "$ws_out" | head -3 >&2
+        printf '%s\n' "$ws_out" | head -3 >&2
         untracked_ws=1
     fi
-done < <(git ls-files --others --exclude-standard)
+done < <(git ls-files --others --exclude-standard -z)
 if [[ "$untracked_ws" == "1" ]]; then
-    echo "Error: untracked files contain whitespace errors" >&2
+    echo "Error: untracked files contain whitespace/conflict-marker errors" >&2
     exit 1
 fi
 

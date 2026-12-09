@@ -15,9 +15,10 @@ format 或 notes 这类秒级可检的问题。讨论中曾出现"个人项目�
 新增 `scripts/preflight.sh` 作为 push 前一键预检，全部为仓库现有检查的聚合，
 不引入新依赖、不复制 CI 逻辑：
 
-- 秒级检查（fail-fast，按修复成本排序）：`git diff --check HEAD`、
-  `bash -n scripts/*.sh`、workflow/action YAML 解析、CMakePresets JSON 解析、
-  `lint.sh format-check`、`notes.sh verify`。
+- 秒级检查（fail-fast，按修复成本排序）：`git diff --check HEAD` 加 untracked
+  文件的 `git diff --no-index --check` 对照扫描、`bash -n scripts/*.sh`、
+  workflow/action YAML 解析、CMakePresets JSON 解析、`lint.sh format-check`、
+  `notes.sh verify`。
 - 默认追加 `clang-debug` 增量构建与测试；`--quick` 只跑秒级检查（文档迭代）；
   `--asan` 追加 sanitizer 套件（较慢）。
 - PyYAML 缺失时 YAML 检查降级为 warning 跳过而非失败：它是开发机便利工具，
@@ -44,9 +45,14 @@ fuzz、coverage、musl 容器、release-build）。sanitizer/fuzz/musl 容器检
 - 秒级检查集合固定在脚本内，未来新增快速检查（例如新的 spec 校验）需要
   手动同步进 preflight.sh，存在与 CI 漂移的风险——接受，因为漂移方向只会是
   CI 更严格，不会产生"本地绿、CI 红"以外的失败模式。
+- untracked 扫描尊重 `.gitignore`，但会逐文件读取未忽略的新文件；把大型二进制
+  临时产物留在仓库根目录且不加 ignore 会拖慢预检。这是有意的保守取舍——宁可
+  提示开发者整理临时产物，也不让未跟踪文本绕过 whitespace/conflict-marker 检查。
 
 ## Verification
 
 - `./scripts/preflight.sh --quick`：6 项秒级检查全绿（约 1 分钟）。
 - `./scripts/preflight.sh`：快速项 + clang-debug 增量构建 + 22/22 测试全绿。
 - 脚本自身通过 `bash -n` 与 preflight 的自检（shell 语法检查覆盖 `scripts/*.sh`）。
+- untracked 扫描的正反验证：干净新文件静默通过；含行尾空白、`<<<<<<<` 冲突标记、
+  以及以 `-` 开头文件名的新文件均能触发失败并打印具体行。

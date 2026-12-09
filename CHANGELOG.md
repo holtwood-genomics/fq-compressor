@@ -2,6 +2,18 @@
 
 ## [未发布]
 
+### 构建
+
+- **preflight whitespace/conflict-marker 检查覆盖 untracked 文件**：`git diff --check HEAD`
+  只看已跟踪变更，新增但未暂存文件中的行尾空白与冲突标记曾在本地预检漏检；现用
+  `git diff --no-index --check` 对 untracked 文件逐项对照空文件检查。
+
+### 文档
+
+- README 的 fully static 发布口径改为“从 v0.2.2 起”的现在时表述；`docs/building.md`
+  的 portable Release Conan 命令改为按本机 clang major 动态填 `compiler.version`，
+  避免非 clang-18 用户照抄后生成错误 ABI 的依赖缓存。
+
 ## [0.2.2] - 2026-12-09
 
 ### 构建
