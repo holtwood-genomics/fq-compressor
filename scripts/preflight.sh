@@ -49,6 +49,23 @@ step() {
 step "git diff --check（whitespace/conflict markers）"
 # 相对 HEAD 检查工作区+暂存区的全部未提交内容；干净工作区为空操作
 git diff --check HEAD --
+# untracked 文本文件不在 diff 范围内，逐一用 --no-index 对照空文件检查；
+# 无 untracked 或全部干净时静默通过
+untracked_ws=0
+while IFS= read -r f; do
+    # --no-index 对任何有差异的文件都 exit 1（干净新文件亦然），
+    # 因此按输出内容而非退出码判定 whitespace 问题
+    ws_out="$(git diff --no-index --check /dev/null "$f" 2>/dev/null | grep -E 'trailing whitespace|space before tab' || true)"
+    if [[ -n "$ws_out" ]]; then
+        printf '%s
+' "$ws_out" | head -3 >&2
+        untracked_ws=1
+    fi
+done < <(git ls-files --others --exclude-standard)
+if [[ "$untracked_ws" == "1" ]]; then
+    echo "Error: untracked files contain whitespace errors" >&2
+    exit 1
+fi
 
 step "shell 语法（bash -n scripts/*.sh）"
 for script in scripts/*.sh; do
