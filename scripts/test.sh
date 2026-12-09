@@ -58,7 +58,10 @@ while [[ $# -gt 0 ]]; do
 done
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=scripts/cmake_cache_guard.sh
+source "$PROJECT_DIR/scripts/cmake_cache_guard.sh"
 BUILD_DIR="$PROJECT_DIR/build/$PRESET"
+fqc_check_cmake_cache_path "$BUILD_DIR" "$PROJECT_DIR"
 
 cd "$PROJECT_DIR"
 

@@ -4,3 +4,11 @@ Copyright (c) 2026 holtwood-genomics
 The MIT License in LICENSE applies to project-authored code in this
 repository. Third-party dependencies remain under their respective licenses;
 see THIRD_PARTY_NOTICES.md.
+
+Linux release binaries are fully static: they incorporate LLVM runtime
+libraries (Apache-2.0 with LLVM Exceptions) and GNU C Library objects
+(LGPL-2.1-or-later). Complete source code and build recipes are published in
+this repository, and each release ships machine-readable runtime package
+versions (RUNTIME_VERSIONS.txt) to support rebuilding with modified libraries.
+Corresponding notices and license texts are documented in
+THIRD_PARTY_NOTICES.md.

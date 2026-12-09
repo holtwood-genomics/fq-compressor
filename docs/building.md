@@ -75,19 +75,52 @@ CXX=/usr/bin/clang++-18` 固定编译器，避免 Conan 标错 ABI 版本。
 
 4. **native 调优**：Release 在 aarch64 使用 `-mcpu=native`（clang 的
    `-march=native` 在 ARM 上只选架构特性、不选宿主 CPU）；需要可分发二进制时用
-   `clang-release-portable`。
+   `clang-release-portable`（当前仅 x86_64）。
 
 5. **多核参数**：21 核鲲鹏上 1 GiB 合成 illumina 语料实测 `--parse-workers 12`
    约 419 MiB/s，默认 4 约 212 MiB/s；`--frame-mib 64` 最优。解压/校验可用
    `--decode-workers` 调整 decoder 池（0 = 默认 4），实际收益受写盘与 I/O 限制，
    建议用真实语料复测。
 
+## Linux x86_64 发布构建
+
+`clang-release-portable` 是发布产物 preset。它在普通 Release 配置之上禁用
+`-march=native`（`FQC_PORTABLE=ON`），并对产品 `fqc` 目标使用
+`-static -Wl,--strip-all -rtlib=compiler-rt -unwindlib=libunwind`：产物是 fully static
+单文件，glibc 与 LLVM runtime 全部链入，宿主 libc 版本与已安装 runtime 包都不影响
+运行——musl-only userland（无 glibc 环境）是 CI/Release 的回归门禁。
+
+```bash
+CC=clang CXX=clang++ conan install . --output-folder=build/clang-release-portable \
+    --build=missing --lockfile=conan.lock -s build_type=Release -s compiler=clang \
+    -s compiler.version=18 -s compiler.libcxx=libc++ -s compiler.cppstd=23
+./scripts/build.sh clang-release-portable
+./scripts/test.sh clang-release-portable
+./scripts/check_portable_runtime.sh build/clang-release-portable/src/fqc
+```
+
+**安全更新责任**：fully static 把构建机的 glibc 固化进二进制，宿主系统的 glibc
+安全更新不会作用于已发布资产；glibc CVE 修复只能通过重新编译并发布新版传递。
+发布资产附带的 `RUNTIME_VERSIONS.txt` 记录构建侧 glibc/LLVM runtime 包版本，供
+CVE 回溯与重建对照。静态 glibc 的 NSS/iconv 约束对当前程序无影响（无用户/组
+数据库与网络查询）；若未来引入这类功能，必须重新评估。
+
 ## 质量与 CI
 
-CI（`.github/workflows/ci.yml`，ubuntu-24.04 + clang-18）覆盖：clang-debug 构建与全部测试
+CI（`.github/workflows/ci.yml`，ubuntu-24.04）覆盖：clang-debug 构建与全部测试
 （单元 + 集成 + 端到端）、clang-format 检查、`clang-asan`（ASan+UBSan）、`clang-tsan`
-（TSan）、`clang-release-portable`（Release/IPO 配置编译 + 测试）、libFuzzer 短跑
-（parser + archive reader）、coverage、clang-tidy 与决策笔记（notes）门禁。
+（TSan）、`clang-release-portable`（Release/IPO 配置编译 + 测试 + 静态性检查与
+musl 容器 smoke）、libFuzzer 短跑（parser + archive reader）、coverage、clang-tidy
+与决策笔记（notes）门禁。
+
+`clang-release-portable` 只对产品 `fqc` 目标使用 `-static` 等链接参数；测试与开发
+工具仍走普通链接路径。CI 与 release workflow 用
+`./scripts/check_portable_runtime.sh <binary>` 拒绝任何 `INTERP` 段（动态依赖泄漏）。
+CI 在固定 digest 的 Alpine/musl 容器中执行 `/fqc --version`；Release workflow 还会在
+同一 musl userland 中跑完整 compress/verify/decompress/cmp round-trip。发布资产随附
+`RUNTIME_VERSIONS.txt` 记录构建侧 glibc/LLVM runtime 包版本与 Conan/CMake/Ninja
+版本。Release 二进制在链接时裁剪符号；需要本地符号化诊断时从同一 tag 源码重建。
+
 错误码到退出码的映射见 `include/fqc/common/error.h`（`toExitCode`）。
 
 ### Sanitizer 环境限制
