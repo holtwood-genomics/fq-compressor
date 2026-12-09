@@ -99,6 +99,12 @@ CC=clang CXX=clang++ conan install . --output-folder=build/clang-release-portabl
 ./scripts/check_portable_runtime.sh build/clang-release-portable/src/fqc
 ```
 
+**musl 重开前提（测量方法论）**：未来若评估 musl 原生工具链（如 Alpine clang）替代
+glibc 静态链接，必须先做同优化级别对照测量——早期"musl 慢 43%"的结论是 `zig cc`
+`-O3`→`-O2` 降级伪影（两组实验都被同一降级污染）。公平协议：同一编译器版本与
+`-O3`、A/B 交错多轮取中位数、验证输出字节一致后再比较性能；估计 musl malloc 的
+真实惩罚在 5-7%，是否值得换许可证简洁性取决于该实测。
+
 **安全更新责任**：fully static 把构建机的 glibc 固化进二进制，宿主系统的 glibc
 安全更新不会作用于已发布资产；glibc CVE 修复只能通过重新编译并发布新版传递。
 发布资产附带的 `RUNTIME_VERSIONS.txt` 记录构建侧 glibc/LLVM runtime 包版本，供

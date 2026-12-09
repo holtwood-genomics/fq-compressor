@@ -1,0 +1,71 @@
+name: Runtime Watch
+
+# fully static 发布资产把构建机 glibc 固化进二进制，宿主安全更新不再覆盖已发布
+# 资产。本 workflow 每周对比最新 Release 资产 RUNTIME_VERSIONS.txt 记录的构建侧
+# libc6 版本与 ubuntu-24.04 当前 archive candidate；漂移意味着构建机 glibc 已更新
+# （可能含 CVE 修复），开 issue 提醒评估是否需要重编译并发布新版。
+# 版本漂移不等于安全更新（也可能是普通维护更新），人工判断是设计的一部分。
+
+on:
+  schedule:
+    - cron: '23 4 * * 1'  # 每周一 04:23 UTC（避开整点高峰）
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  glibc-drift:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Compare released libc6 build version with current archive candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          # 最新正式 Release 的 RUNTIME_VERSIONS.txt；无 release 或资产缺失时跳过,
+          # 首版发布前该检查无意义。
+          if ! asset_url="$(gh api repos/{owner}/{repo}/releases/latest --jq '.tag_name' 2>/dev/null)"; then
+            echo "::notice::no published release yet; nothing to compare"
+            exit 0
+          fi
+          echo "latest release tag: $asset_url"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          if ! gh release download "$asset_url" --pattern RUNTIME_VERSIONS.txt --dir "$tmp" --clobber 2>/dev/null; then
+            echo "::notice::latest release has no RUNTIME_VERSIONS.txt asset (pre-fully-static release?); skipping"
+            exit 0
+          fi
+          released="$(sed -n 's/^libc6=//p' "$tmp/RUNTIME_VERSIONS.txt" | head -1)"
+          if [[ -z "$released" || "$released" == "n/a" ]]; then
+            echo "::notice::RUNTIME_VERSIONS.txt has no libc6 version; skipping"
+            exit 0
+          fi
+
+          sudo apt-get update -qq
+          candidate="$(apt-cache policy libc6 | sed -n 's/^  Candidate: //p')"
+          echo "released libc6: $released"
+          echo "archive candidate: $candidate"
+
+          if [[ "$released" == "$candidate" ]]; then
+            echo "::notice::libc6 build version is current; no action needed"
+            exit 0
+          fi
+
+          # 已有未关闭的同标题 issue 时不重复开（避免每周刷屏）。
+          title="glibc drift: released libc6 $released vs archive $candidate"
+          if gh issue list --state open --search "$title" --json number --jq 'length' | grep -q '^0$'; then
+            gh issue create --title "$title" --body "$(printf '%s\n' \
+              'fully static 发布资产记录的构建侧 libc6 版本与 ubuntu-24.04 当前 archive candidate 不一致。' '' \
+              '这可能只是常规维护更新，也可能包含 glibc CVE 修复。处置路径：' \
+              '1. 查询该版本跨度内的 glibc 安全通告（Ubuntu Security Notices / CVE tracker）；' \
+              '2. 若涉及 CVE 或高影响 bug 修复，重编译并发布新版 Release；' \
+              '3. 若只是维护性更新，关闭本 issue（漂移基线会在下一版发布后自动对齐）。' '' \
+              '本 issue 由 runtime-watch workflow 自动创建。')"
+            echo "::notice::drift detected; issue created"
+          else
+            echo "::notice::drift detected but an open issue already exists"
+          fi

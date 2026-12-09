@@ -1,6 +1,6 @@
 # 变更记录
 
-## [未发布]
+## [0.2.2] - 2026-12-09
 
 ### 构建
 
@@ -23,7 +23,11 @@
 
 - 修正 `CODEOWNERS` owner、`conan.lock` diff 属性、Pages 压缩比口径与第三方许可证
   声明（补 htscodecs、LLVM runtime 与静态链入 glibc 的 LGPL 声明）；8 个已完成 max-ratio
-  OpenSpec changes 移入 `openspec/changes/archive/`，并同步全仓引用。
+  与 fully-static-portable-release OpenSpec changes 移入 `openspec/changes/archive/`，
+  并同步全仓引用。
+- **glibc 漂移值守**：新增 `runtime-watch` 每周 workflow，对比最新 Release 资产
+  `RUNTIME_VERSIONS.txt` 记录的 libc6 版本与 ubuntu-24.04 archive candidate，
+  漂移时自动开 issue 提醒评估重发（fully static CVE 响应链路的自动化一环）。
 
 ## [0.2.1] - 2026-11-19
 
