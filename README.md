@@ -36,7 +36,7 @@ sha256sum -c --ignore-missing SHA256SUMS
 chmod +x fqc && ./fqc --version
 ```
 
-从下一版起，发布二进制是 fully static 单文件：glibc 与 LLVM runtime 全部静态
+从 v0.2.2 起，发布二进制是 fully static 单文件：glibc 与 LLVM runtime 全部静态
 链入，不依赖宿主 libc 版本或任何已安装的 runtime 包，musl-only userland 也可直接
 运行；v0.2.1 及更早资产仍按旧的动态 runtime 契约分发。注意宿主系统的 glibc 安全
 更新不会作用于已发布的静态二进制，runtime 修复随本项目的新版 Release 传递。
