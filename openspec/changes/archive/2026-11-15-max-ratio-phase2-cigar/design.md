@@ -4,7 +4,7 @@
 - 日期：2026-11-15
 - 实现：`tools/ref_archive/ref_archive.cpp`
 - 测试：`tests/tools/ref_archive_test.cpp`
-- 基线：[2026-11-15-ref-cigar.md](../../../docs/max-ratio-baselines/2026-11-15-ref-cigar.md)
+- 基线：[2026-11-15-ref-cigar.md](../../../../docs/max-ratio-baselines/2026-11-15-ref-cigar.md)
 
 ## 1. 基础格式
 

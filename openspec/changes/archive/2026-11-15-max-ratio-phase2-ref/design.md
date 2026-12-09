@@ -4,7 +4,7 @@
 - 日期：2026-11-15
 - 实现：`tools/ref_archive/ref_archive.cpp`、`tools/ref_archive/main.cpp`
 - 测试：`tests/tools/ref_archive_test.cpp`
-- 基线：[docs/max-ratio-baselines/2026-11-15-ref-container.md](../../../docs/max-ratio-baselines/2026-11-15-ref-container.md)
+- 基线：[docs/max-ratio-baselines/2026-11-15-ref-container.md](../../../../docs/max-ratio-baselines/2026-11-15-ref-container.md)
 
 ## 1. 目标与边界
 

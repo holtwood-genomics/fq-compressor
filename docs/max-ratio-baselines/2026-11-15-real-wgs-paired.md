@@ -5,7 +5,7 @@
 - 输入/归档 SHA、命令和口径均在本文件固定
 - 相关：[R1 单端基线](2026-11-15-real-wgs-srr14724532.md)、
   [一页纸总结](../max-ratio-one-pager.md)、
-  [OpenSpec 变更](../../openspec/changes/2026-11-15-max-ratio-paired-end/design.md)
+  [OpenSpec 变更](../../openspec/changes/archive/2026-11-15-max-ratio-paired-end/design.md)
 
 ## 1. 结论
 

@@ -41,7 +41,7 @@
 | Structured ID archive | 331,553 → 296,082 B |
 
 输入/归档 SHA、命令和边界见
-[`docs/max-ratio-baselines/2026-11-15-ref-cigar.md`](../../../docs/max-ratio-baselines/2026-11-15-ref-cigar.md)。
+[`docs/max-ratio-baselines/2026-11-15-ref-cigar.md`](../../../../docs/max-ratio-baselines/2026-11-15-ref-cigar.md)。
 
 ## Commands
 
@@ -71,9 +71,9 @@
 - 参考/PAF 不计入；这是单 R1 头部，不是完整 30× WGS。
 
 证据见
-[2026-11-15-real-wgs-srr14724532.md](../../../docs/max-ratio-baselines/2026-11-15-real-wgs-srr14724532.md)
+[2026-11-15-real-wgs-srr14724532.md](../../../../docs/max-ratio-baselines/2026-11-15-real-wgs-srr14724532.md)
 与
-[2026-11-15-softmasked-reference-case.md](../../../.agents/notes/implemented/bug-fix/2026-11-15-softmasked-reference-case.md)。
+[2026-11-15-softmasked-reference-case.md](../../../../.agents/notes/implemented/bug-fix/2026-11-15-softmasked-reference-case.md)。
 
 ## Notes
 

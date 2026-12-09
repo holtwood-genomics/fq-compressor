@@ -41,4 +41,4 @@
 - CRAM 是两个独立 alignment container 的大小之和，不是 paired CRAM，也不是 FASTQ
   归档等价物；
 - 详细命令、SHA 和字节账见
-  [2026-11-15-real-wgs-paired.md](../../../docs/max-ratio-baselines/2026-11-15-real-wgs-paired.md)。
+  [2026-11-15-real-wgs-paired.md](../../../../docs/max-ratio-baselines/2026-11-15-real-wgs-paired.md)。

@@ -10,10 +10,10 @@
 - **Lifecycle**: incubating / prerelease
 - **Category**: tool
 - **Maintainer**: @holtwood
-- **Supported platforms**: Linux x86_64 (release artifact); Linux aarch64 source build
-- **Release channel**: GitHub Releases (`v0.1.0`; tag-triggered draft + manual publish)
+- **Supported platforms**: Linux x86_64 fully static single-file release artifact (no host libc/runtime dependency); Linux aarch64 source build
+- **Release channel**: GitHub Releases (`vX.Y.Z`; tag-triggered draft + manual publish)
 - **Security contact**: organization `SECURITY.md`; private vulnerability reporting enabled
-- **Last reviewed**: 2026-11-17
+- **Last reviewed**: 2026-12-08
 - **Language**: C++23 (CMake + Conan)
 - **License**: MIT for project-authored code; third-party notices in `THIRD_PARTY_NOTICES.md`
 
@@ -29,7 +29,7 @@
 
 | Track | Evidence | Status |
 |---|---|---|
-| `max-ratio-research` | [docs/max-ratio-design.md](../docs/max-ratio-design.md), [one-pager](../docs/max-ratio-one-pager.md), [datasets.md](../docs/max-ratio-baselines/datasets.md), [quality codecs](../docs/max-ratio-baselines/2026-11-15-quality-codecs.md), [max container](../docs/max-ratio-baselines/2026-11-15-max-container.md), [reference prototype](../docs/max-ratio-baselines/2026-11-15-ref-container.md), [ID codec](../docs/max-ratio-baselines/2026-11-15-id-codec.md), [CIGAR baseline](../docs/max-ratio-baselines/2026-11-15-ref-cigar.md), [R1 WGS baseline](../docs/max-ratio-baselines/2026-11-15-real-wgs-srr14724532.md), [paired WGS baseline](../docs/max-ratio-baselines/2026-11-15-real-wgs-paired.md), [Phase 1 container contract](changes/2026-11-15-max-ratio-phase1-container/design.md), [Phase 2 reference contract](changes/2026-11-15-max-ratio-phase2-ref/design.md), [Phase 2.1 ID codec contract](changes/2026-11-15-max-ratio-phase2-id-codec/design.md), [Phase 2.2 CIGAR contract](changes/2026-11-15-max-ratio-phase2-cigar/design.md), [Phase 2.3 paired contract](changes/2026-11-15-max-ratio-paired-end/design.md), [tools/ratio_probe/README.md](../tools/ratio_probe/README.md), [tools/quality_probe/README.md](../tools/quality_probe/README.md), [tools/ref_archive/README.md](../tools/ref_archive/README.md) | Phase 0/1 done; Phase 2 PAF reference prototype, adaptive ID codec, clip/indel CIGAR and paired R1/R2 head done (R1 21.974x; paired 22.646x; reference/PAF excluded); full 30x paired run and Phase 3 pending |
+| `max-ratio-research` | [docs/max-ratio-design.md](../docs/max-ratio-design.md), [one-pager](../docs/max-ratio-one-pager.md), [datasets.md](../docs/max-ratio-baselines/datasets.md), [quality codecs](../docs/max-ratio-baselines/2026-11-15-quality-codecs.md), [max container](../docs/max-ratio-baselines/2026-11-15-max-container.md), [reference prototype](../docs/max-ratio-baselines/2026-11-15-ref-container.md), [ID codec](../docs/max-ratio-baselines/2026-11-15-id-codec.md), [CIGAR baseline](../docs/max-ratio-baselines/2026-11-15-ref-cigar.md), [R1 WGS baseline](../docs/max-ratio-baselines/2026-11-15-real-wgs-srr14724532.md), [paired WGS baseline](../docs/max-ratio-baselines/2026-11-15-real-wgs-paired.md), [Phase 1 container contract](changes/archive/2026-11-15-max-ratio-phase1-container/design.md), [Phase 2 reference contract](changes/archive/2026-11-15-max-ratio-phase2-ref/design.md), [Phase 2.1 ID codec contract](changes/archive/2026-11-15-max-ratio-phase2-id-codec/design.md), [Phase 2.2 CIGAR contract](changes/archive/2026-11-15-max-ratio-phase2-cigar/design.md), [Phase 2.3 paired contract](changes/archive/2026-11-15-max-ratio-paired-end/design.md), [tools/ratio_probe/README.md](../tools/ratio_probe/README.md), [tools/quality_probe/README.md](../tools/quality_probe/README.md), [tools/ref_archive/README.md](../tools/ref_archive/README.md) | Phase 0/1 done; Phase 2 PAF reference prototype, adaptive ID codec, clip/indel CIGAR and paired R1/R2 head done (R1 21.974x; paired 22.646x; reference/PAF excluded); full 30x paired run and Phase 3 pending |
 
 ## External boundaries
 
@@ -48,16 +48,9 @@
 
 ## Active changes
 
-| Date | Change | Status |
-|---|---|---|
-| 2026-11-14 | `max-ratio-phase0-benchmark` | Phase 0 measurement complete; ready for review; no product format/CLI change |
-| 2026-11-15 | `max-ratio-quality-codec` | Quality codec probe complete; no product format/CLI change |
-| 2026-11-15 | `max-ratio-phase1-container` | Experimental `fqc-max/v1` container and CLI implemented; canonical-LF boundary |
-| 2026-11-15 | `max-ratio-phase2-ref` | Experimental `fqc-max-ref/v1` + `fqc_ref_archive`; PAF external reference prototype; synthetic evidence only |
-| 2026-11-15 | `max-ratio-phase2-id-codec` | Adaptive raw/front-coded ID codec in `fqc-max-ref/v1`; synthetic and header-only evidence |
-| 2026-11-15 | `max-ratio-phase2-cigar` | M/=/X/I/D + query clip extension in `fqc-max-ref/v1`; synthetic evidence only |
-| 2026-11-15 | `max-ratio-real-wgs-validation` | Real WGS R1 head + full hg38 validation; soft-mask case normalization; external reference/PAF excluded |
-| 2026-11-15 | `max-ratio-paired-end` | Paired R1/R2 head container + R2 coordinate delta; 22.646x vs two single-end sum 20.650x; full 30x paired run pending |
+| Date | Change | Capability | Status |
+|---|---|---|---|
+| 2026-12-08 | [fully-static-portable-release](changes/2026-12-08-fully-static-portable-release/proposal.md) | `ci-quality` / release packaging | Implemented; pending review/archive |
 
 ## Archived changes
 
@@ -70,6 +63,14 @@ Completed, merged, and moved under `openspec/changes/archive/`:
 | 2026-08-19 | `recognize-indexed-fqc-family` | `archive-format` |
 | 2026-08-19 | `add-ci-sanitizer-gate` | `ci-quality` |
 | 2026-08-20 | `document-fqc-format-family` | `format-governance` |
+| 2026-11-14 | `max-ratio-phase0-benchmark` | `max-ratio-research` |
+| 2026-11-15 | `max-ratio-quality-codec` | `max-ratio-research` |
+| 2026-11-15 | `max-ratio-phase1-container` | `max-ratio-research` |
+| 2026-11-15 | `max-ratio-phase2-ref` | `max-ratio-research` |
+| 2026-11-15 | `max-ratio-phase2-id-codec` | `max-ratio-research` |
+| 2026-11-15 | `max-ratio-phase2-cigar` | `max-ratio-research` |
+| 2026-11-15 | `max-ratio-real-wgs-validation` | `max-ratio-research` |
+| 2026-11-15 | `max-ratio-paired-end` | `max-ratio-research` |
 
 ## Authority rules
 

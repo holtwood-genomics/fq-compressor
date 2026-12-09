@@ -37,7 +37,7 @@
 | WGS head | 99,934,080 | 16,811,413 | 12,828,169 | −23.69% | passed | passed |
 
 输入/输出 SHA-256、命令与口径见
-[`docs/max-ratio-baselines/2026-11-15-max-container.md`](../../../docs/max-ratio-baselines/2026-11-15-max-container.md)。
+[`docs/max-ratio-baselines/2026-11-15-max-container.md`](../../../../docs/max-ratio-baselines/2026-11-15-max-container.md)。
 
 ## Commands
 

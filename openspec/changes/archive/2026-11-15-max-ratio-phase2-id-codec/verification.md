@@ -33,7 +33,7 @@
 | Original wgsim archive | 827,688 B (unchanged) |
 
 输入/PAF/归档 SHA、命令和边界见
-[`docs/max-ratio-baselines/2026-11-15-id-codec.md`](../../../docs/max-ratio-baselines/2026-11-15-id-codec.md)。
+[`docs/max-ratio-baselines/2026-11-15-id-codec.md`](../../../../docs/max-ratio-baselines/2026-11-15-id-codec.md)。
 
 ## Commands
 

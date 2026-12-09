@@ -65,4 +65,4 @@ soft clip 不支持 indel，真实数据仍会留下大量 literal。因此需�
 - 详细数据、SHA 和不可外推边界见
   [docs/max-ratio-baselines/2026-11-15-ref-cigar.md](../../../../docs/max-ratio-baselines/2026-11-15-ref-cigar.md)；
   契约见
-  [openspec/changes/2026-11-15-max-ratio-phase2-cigar/design.md](../../../../openspec/changes/2026-11-15-max-ratio-phase2-cigar/design.md)。
+  [openspec/changes/archive/2026-11-15-max-ratio-phase2-cigar/design.md](../../../../openspec/changes/archive/2026-11-15-max-ratio-phase2-cigar/design.md)。

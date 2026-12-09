@@ -53,7 +53,7 @@
 
 - 本文件记录的是 Phase 0 测量底座范围；当时没有 `--max-ratio`、新 magic 或生产格式改动。
   后续 Phase 1 实验容器 `fqc-max/v1` 由
-  `openspec/changes/2026-11-15-max-ratio-phase1-container/` 单独记录。
+  `openspec/changes/archive/2026-11-15-max-ratio-phase1-container/` 单独记录。
 - 外部 ORA/Genozip/SPRING/PgRC2 数字只作为调研证据，未在本地复测。
 - 任何 `+` 行/CRLF/空 read 的逐字节无损声明，必须以原始字节层探针和 `cmp` 验收为准。
 - `./scripts/lint.sh lint clang-debug` 在当前环境无法启动：脚本传入的

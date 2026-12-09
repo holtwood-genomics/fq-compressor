@@ -71,4 +71,4 @@ Phase 1 的 `fqc-max/v1` 只证明质量 codec 与容器收益：真实样本 5.
 - 详细命令、输入/归档 SHA、流字节与不可外推边界见
   [docs/max-ratio-baselines/2026-11-15-ref-container.md](../../../../docs/max-ratio-baselines/2026-11-15-ref-container.md)。
 - 格式契约见
-  [openspec/changes/2026-11-15-max-ratio-phase2-ref/design.md](../../../../openspec/changes/2026-11-15-max-ratio-phase2-ref/design.md)。
+  [openspec/changes/archive/2026-11-15-max-ratio-phase2-ref/design.md](../../../../openspec/changes/archive/2026-11-15-max-ratio-phase2-ref/design.md)。

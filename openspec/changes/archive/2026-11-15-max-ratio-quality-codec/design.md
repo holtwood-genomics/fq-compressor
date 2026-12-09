@@ -10,7 +10,7 @@
 ### Inputs
 
 - HiSeq 全质量：25,000 reads / 2,525,000 bases；见
-  [datasets.md](../../../docs/max-ratio-baselines/datasets.md)。
+  [datasets.md](../../../../docs/max-ratio-baselines/datasets.md)。
 - NovaSeq RNA-Seq 分箱质量：`DRR174812` R1 头部 21,110,784 B gzip，303,610 reads /
   45,541,500 bases。
 - WGS 分箱质量：`SRR14724532` R1 头部 21,110,784 B gzip，298,974 reads /

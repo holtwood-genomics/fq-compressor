@@ -8,7 +8,7 @@
 - 输入/数据集：[datasets.md](datasets.md)
 - 设计：[docs/max-ratio-design.md](../max-ratio-design.md)
 - 质量流探针：[2026-11-15-quality-codecs.md](2026-11-15-quality-codecs.md)
-- 格式契约：[openspec/changes/2026-11-15-max-ratio-phase1-container/design.md](../../openspec/changes/2026-11-15-max-ratio-phase1-container/design.md)
+- 格式契约：[openspec/changes/archive/2026-11-15-max-ratio-phase1-container/design.md](../../openspec/changes/archive/2026-11-15-max-ratio-phase1-container/design.md)
 
 本文件记录**实际写出的 `fqc-max/v1` 归档**，不是“只替换质量流”的估算。所有数字都在
 2026-11-15 的 `clang-debug` 构建上重复生成，输入与输出 SHA-256 均已固定。

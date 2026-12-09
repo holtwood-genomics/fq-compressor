@@ -7,8 +7,8 @@
 - Date: 2026-11-14
 - Capability: `max-ratio-research`（Phase 0 测量底座；尚不改变 `archive-format`）
 - Decision IDs: `ADR-0003`
-- Design: [docs/max-ratio-design.md](../../../docs/max-ratio-design.md)
-- ADR: [docs/decisions/0003-max-ratio-mode.md](../../../docs/decisions/0003-max-ratio-mode.md)
+- Design: [docs/max-ratio-design.md](../../../../docs/max-ratio-design.md)
+- ADR: [docs/decisions/0003-max-ratio-mode.md](../../../../docs/decisions/0003-max-ratio-mode.md)
 
 ## Why
 

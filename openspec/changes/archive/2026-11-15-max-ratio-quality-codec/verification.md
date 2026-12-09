@@ -44,7 +44,7 @@
 
 - 本文件记录的是当时的质量探针范围；它不代表最终 max-ratio 已实现，也没有 `--max-ratio`
   顶层开关。后续 Phase 1 实验容器 `fqc-max/v1` 由
-  `openspec/changes/2026-11-15-max-ratio-phase1-container/` 单独记录。
+  `openspec/changes/archive/2026-11-15-max-ratio-phase1-container/` 单独记录。
 - 归档影响 −16.6%/−16.3%/−15.5% 是“只替换质量流”的估算，未计入新容器/参数/索引/ID
   变化。
 - NovaSeq 是 RNA-Seq 头部子集；WGS `SRR14724532` 是头部约 300k reads，完整 35× run

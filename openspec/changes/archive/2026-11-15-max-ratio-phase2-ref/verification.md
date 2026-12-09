@@ -37,7 +37,7 @@
 | synthetic R2 | 17,423,235 | 827,546 | 21.054× | 49,211 / 789 | passed | passed |
 
 输入/输出 SHA、PAF、流字节、命令与口径见
-[`docs/max-ratio-baselines/2026-11-15-ref-container.md`](../../../docs/max-ratio-baselines/2026-11-15-ref-container.md)。
+[`docs/max-ratio-baselines/2026-11-15-ref-container.md`](../../../../docs/max-ratio-baselines/2026-11-15-ref-container.md)。
 
 ## Commands
 

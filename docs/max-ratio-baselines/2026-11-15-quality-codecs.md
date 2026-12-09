@@ -52,7 +52,7 @@ max-ratio 归档的实测结果。
 `HAVE_BUILTIN_PREFETCH`），没有把 htscodecs 加入当时的探针构建。后续 Phase 1 容器已
 决定 vendor 同一版本的最小 C 子集（BSD-3-Clause），见
 [`third_party/htscodecs/README.md`](../../third_party/htscodecs/README.md) 与
-[格式契约](../../openspec/changes/2026-11-15-max-ratio-phase1-container/design.md)；
+[格式契约](../../openspec/changes/archive/2026-11-15-max-ratio-phase1-container/design.md)；
 本质量探针仍保持独立构建，不进入产品 CMake。
 
 ## 3. 方法

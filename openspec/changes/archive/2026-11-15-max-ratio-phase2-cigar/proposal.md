@@ -4,7 +4,7 @@
 - 状态：实验扩展已实现，待复核；不是最终对外格式
 - 基础：[Phase 2 参考原型](../2026-11-15-max-ratio-phase2-ref/design.md)
 - 前序：[Phase 2.1 ID codec](../2026-11-15-max-ratio-phase2-id-codec/design.md)
-- 基线：[2026-11-15-ref-cigar.md](../../../docs/max-ratio-baselines/2026-11-15-ref-cigar.md)
+- 基线：[2026-11-15-ref-cigar.md](../../../../docs/max-ratio-baselines/2026-11-15-ref-cigar.md)
 
 ## 为什么
 

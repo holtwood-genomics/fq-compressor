@@ -2,9 +2,9 @@
 
 - 日期：2026-11-15
 - 状态：实验原型已实现，待用户复核；不是最终对外格式
-- 关联：[docs/max-ratio-design.md](../../../docs/max-ratio-design.md)、
-  [ADR-0003](../../../docs/decisions/0003-max-ratio-mode.md)、
-  [Phase 2 实测](../../../docs/max-ratio-baselines/2026-11-15-ref-container.md)
+- 关联：[docs/max-ratio-design.md](../../../../docs/max-ratio-design.md)、
+  [ADR-0003](../../../../docs/decisions/0003-max-ratio-mode.md)、
+  [Phase 2 实测](../../../../docs/max-ratio-baselines/2026-11-15-ref-container.md)
 
 ## 为什么
 

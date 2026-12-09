@@ -7,9 +7,9 @@
 - Date: 2026-11-15
 - Capability: `max-ratio-research`（质量 codec 证据；尚不改变 `archive-format`）
 - Decision IDs: `ADR-0003`
-- Design: [docs/max-ratio-design.md](../../../docs/max-ratio-design.md)
-- Baseline: [docs/max-ratio-baselines/2026-11-15-quality-codecs.md](../../../docs/max-ratio-baselines/2026-11-15-quality-codecs.md)
-- Dataset manifest: [docs/max-ratio-baselines/datasets.md](../../../docs/max-ratio-baselines/datasets.md)
+- Design: [docs/max-ratio-design.md](../../../../docs/max-ratio-design.md)
+- Baseline: [docs/max-ratio-baselines/2026-11-15-quality-codecs.md](../../../../docs/max-ratio-baselines/2026-11-15-quality-codecs.md)
+- Dataset manifest: [docs/max-ratio-baselines/datasets.md](../../../../docs/max-ratio-baselines/datasets.md)
 - Phase 0: [max-ratio-phase0-benchmark](../2026-11-14-max-ratio-phase0-benchmark/proposal.md)
 
 ## Why

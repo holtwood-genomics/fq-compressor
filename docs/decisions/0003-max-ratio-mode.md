@@ -4,7 +4,7 @@
 - 日期：2026-11-14
 - 关联：[docs/max-ratio-design.md](../max-ratio-design.md)、
   [docs/fastq-compression-survey.md](../fastq-compression-survey.md)、
-  [Phase 0 OpenSpec 提案](../../openspec/changes/2026-11-14-max-ratio-phase0-benchmark/proposal.md)、
+  [Phase 0 OpenSpec 提案](../../openspec/changes/archive/2026-11-14-max-ratio-phase0-benchmark/proposal.md)、
   [.agents/notes/proposed/architecture/2026-11-14-max-ratio-mode.md](../../.agents/notes/proposed/architecture/2026-11-14-max-ratio-mode.md)
 
 ## 背景
@@ -71,20 +71,20 @@ FQSqueezer、fqxv 等方案表明：要进入 10×–20× 区间，必须改变�
 - 设计、证据与本地实验：[docs/max-ratio-design.md](../max-ratio-design.md)
 - 旧调研的适用范围修正：[docs/fastq-compression-survey.md](../fastq-compression-survey.md)
 - 路线图独立章节：[docs/roadmap.md](../roadmap.md)
-- Phase 0 测量底座提案：[openspec/changes/2026-11-14-max-ratio-phase0-benchmark/proposal.md](../../openspec/changes/2026-11-14-max-ratio-phase0-benchmark/proposal.md)
+- Phase 0 测量底座提案：[openspec/changes/archive/2026-11-14-max-ratio-phase0-benchmark/proposal.md](../../openspec/changes/archive/2026-11-14-max-ratio-phase0-benchmark/proposal.md)
 - Phase 0 探针：[tools/ratio_probe/README.md](../../tools/ratio_probe/README.md)
 - 数据集 manifest：[docs/max-ratio-baselines/datasets.md](../max-ratio-baselines/datasets.md)
 - 质量 codec 实验：[docs/max-ratio-baselines/2026-11-15-quality-codecs.md](../max-ratio-baselines/2026-11-15-quality-codecs.md)
 - 实验容器实测：[docs/max-ratio-baselines/2026-11-15-max-container.md](../max-ratio-baselines/2026-11-15-max-container.md)
-- Phase 1 容器契约：[openspec/changes/2026-11-15-max-ratio-phase1-container/design.md](../../openspec/changes/2026-11-15-max-ratio-phase1-container/design.md)
+- Phase 1 容器契约：[openspec/changes/archive/2026-11-15-max-ratio-phase1-container/design.md](../../openspec/changes/archive/2026-11-15-max-ratio-phase1-container/design.md)
 - Phase 2 参考原型实测：[docs/max-ratio-baselines/2026-11-15-ref-container.md](../max-ratio-baselines/2026-11-15-ref-container.md)
-- Phase 2 参考格式契约：[openspec/changes/2026-11-15-max-ratio-phase2-ref/design.md](../../openspec/changes/2026-11-15-max-ratio-phase2-ref/design.md)
+- Phase 2 参考格式契约：[openspec/changes/archive/2026-11-15-max-ratio-phase2-ref/design.md](../../openspec/changes/archive/2026-11-15-max-ratio-phase2-ref/design.md)
 - Phase 2.1 ID codec 实测：[docs/max-ratio-baselines/2026-11-15-id-codec.md](../max-ratio-baselines/2026-11-15-id-codec.md)
-- Phase 2.1 ID codec 契约：[openspec/changes/2026-11-15-max-ratio-phase2-id-codec/design.md](../../openspec/changes/2026-11-15-max-ratio-phase2-id-codec/design.md)
+- Phase 2.1 ID codec 契约：[openspec/changes/archive/2026-11-15-max-ratio-phase2-id-codec/design.md](../../openspec/changes/archive/2026-11-15-max-ratio-phase2-id-codec/design.md)
 - Phase 2.2 CIGAR 实测：[docs/max-ratio-baselines/2026-11-15-ref-cigar.md](../max-ratio-baselines/2026-11-15-ref-cigar.md)
-- Phase 2.2 CIGAR 契约：[openspec/changes/2026-11-15-max-ratio-phase2-cigar/design.md](../../openspec/changes/2026-11-15-max-ratio-phase2-cigar/design.md)
+- Phase 2.2 CIGAR 契约：[openspec/changes/archive/2026-11-15-max-ratio-phase2-cigar/design.md](../../openspec/changes/archive/2026-11-15-max-ratio-phase2-cigar/design.md)
 - Phase 2.3 paired 实测：[docs/max-ratio-baselines/2026-11-15-real-wgs-paired.md](../max-ratio-baselines/2026-11-15-real-wgs-paired.md)
-- Phase 2.3 paired 契约：[openspec/changes/2026-11-15-max-ratio-paired-end/design.md](../../openspec/changes/2026-11-15-max-ratio-paired-end/design.md)
+- Phase 2.3 paired 契约：[openspec/changes/archive/2026-11-15-max-ratio-paired-end/design.md](../../openspec/changes/archive/2026-11-15-max-ratio-paired-end/design.md)
 - Phase 2.1 ID codec 笔记：[.agents/notes/implemented/architecture/2026-11-15-max-ratio-phase2-id-codec.md](../../.agents/notes/implemented/architecture/2026-11-15-max-ratio-phase2-id-codec.md)
 - Phase 2 实现笔记：[.agents/notes/implemented/architecture/2026-11-15-max-ratio-phase2-ref.md](../../.agents/notes/implemented/architecture/2026-11-15-max-ratio-phase2-ref.md)
 - 当前仓库状态：`fqc_ratio_probe`、`fqc_quality_probe`、`fqc-max/v1` 实验容器、

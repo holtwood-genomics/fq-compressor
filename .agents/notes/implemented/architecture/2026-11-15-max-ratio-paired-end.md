@@ -67,4 +67,4 @@ contig，也要重复存 contig id 和绝对 `targetStart`。真实 WGS 是 pair
 - 详细数据、SHA、命令和边界见
   [docs/max-ratio-baselines/2026-11-15-real-wgs-paired.md](../../../../docs/max-ratio-baselines/2026-11-15-real-wgs-paired.md)；
   契约见
-  [openspec/changes/2026-11-15-max-ratio-paired-end/design.md](../../../../openspec/changes/2026-11-15-max-ratio-paired-end/design.md)。
+  [openspec/changes/archive/2026-11-15-max-ratio-paired-end/design.md](../../../../openspec/changes/archive/2026-11-15-max-ratio-paired-end/design.md)。

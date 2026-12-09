@@ -3,7 +3,7 @@
 - 日期：2026-11-15
 - 状态：已完成实验验收；不是新格式契约
 - 基础：`fqc-max-ref/v1` Phase 2.2 CIGAR
-- 证据：[真实 WGS 基线](../../../docs/max-ratio-baselines/2026-11-15-real-wgs-srr14724532.md)
+- 证据：[真实 WGS 基线](../../../../docs/max-ratio-baselines/2026-11-15-real-wgs-srr14724532.md)
 
 ## 为什么
 

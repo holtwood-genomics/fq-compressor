@@ -143,7 +143,7 @@ external reference/PAF 不计入），完整 30× paired run 与 Phase 3 未实�
 `fqc-sequential/v2` 格式与 fast 路径不变；`max-compress` / `fqc_ref_archive` 是显式
 实验入口，不是最终 max-ratio。完整设计、证据矩阵与本地实验见 [docs/max-ratio-design.md](max-ratio-design.md)，
 决策见 [ADR-0003](decisions/0003-max-ratio-mode.md)，Phase 0 提案见
-[openspec/changes/2026-11-14-max-ratio-phase0-benchmark](../openspec/changes/2026-11-14-max-ratio-phase0-benchmark/proposal.md)，
+[openspec/changes/archive/2026-11-14-max-ratio-phase0-benchmark](../openspec/changes/archive/2026-11-14-max-ratio-phase0-benchmark/proposal.md)，
 数据集见 [datasets.md](max-ratio-baselines/datasets.md)，质量 codec 实验见
 [2026-11-15-quality-codecs.md](max-ratio-baselines/2026-11-15-quality-codecs.md)，实验容器
 实测见 [2026-11-15-max-container.md](max-ratio-baselines/2026-11-15-max-container.md)，
@@ -152,10 +152,10 @@ ID codec 实测见 [2026-11-15-id-codec.md](max-ratio-baselines/2026-11-15-id-co
 真实 WGS R1 实测见 [2026-11-15-real-wgs-srr14724532.md](max-ratio-baselines/2026-11-15-real-wgs-srr14724532.md)，
 真实 WGS paired 实测见 [2026-11-15-real-wgs-paired.md](max-ratio-baselines/2026-11-15-real-wgs-paired.md)，
 一页纸总结见 [max-ratio-one-pager.md](max-ratio-one-pager.md)，格式契约见
-[openspec/changes/2026-11-15-max-ratio-phase1-container](../openspec/changes/2026-11-15-max-ratio-phase1-container/design.md)
-与 [openspec/changes/2026-11-15-max-ratio-phase2-ref](../openspec/changes/2026-11-15-max-ratio-phase2-ref/design.md)
-以及 [ID codec change](../openspec/changes/2026-11-15-max-ratio-phase2-id-codec/design.md)、
-[paired change](../openspec/changes/2026-11-15-max-ratio-paired-end/design.md)，
+[openspec/changes/archive/2026-11-15-max-ratio-phase1-container](../openspec/changes/archive/2026-11-15-max-ratio-phase1-container/design.md)
+与 [openspec/changes/archive/2026-11-15-max-ratio-phase2-ref](../openspec/changes/archive/2026-11-15-max-ratio-phase2-ref/design.md)
+以及 [ID codec change](../openspec/changes/archive/2026-11-15-max-ratio-phase2-id-codec/design.md)、
+[paired change](../openspec/changes/archive/2026-11-15-max-ratio-paired-end/design.md)，
 探针说明见 [tools/ratio_probe/README.md](../tools/ratio_probe/README.md)、
 [tools/quality_probe/README.md](../tools/quality_probe/README.md) 与
 [tools/ref_archive/README.md](../tools/ref_archive/README.md)。

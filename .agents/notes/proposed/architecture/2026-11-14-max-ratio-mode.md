@@ -41,7 +41,7 @@ benchmark 与 ORA/Genozip/SPRING/PgRC2/Mstcom 等方案表明，10×–20× 区�
 [docs/max-ratio-design.md](../../../../docs/max-ratio-design.md)；
 决策见 [ADR-0003](../../../../docs/decisions/0003-max-ratio-mode.md)；
 Phase 0 测量底座提案见
-[openspec/changes/2026-11-14-max-ratio-phase0-benchmark/proposal.md](../../../../openspec/changes/2026-11-14-max-ratio-phase0-benchmark/proposal.md)。
+[openspec/changes/archive/2026-11-14-max-ratio-phase0-benchmark/proposal.md](../../../../openspec/changes/archive/2026-11-14-max-ratio-phase0-benchmark/proposal.md)。
 
 ## Alternatives considered
 

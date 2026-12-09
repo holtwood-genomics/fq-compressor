@@ -14,7 +14,7 @@
 - 设计：[docs/max-ratio-design.md](../max-ratio-design.md)
 - ID codec 增补：[2026-11-15-id-codec.md](2026-11-15-id-codec.md)
 - 工具说明：[tools/ref_archive/README.md](../../tools/ref_archive/README.md)
-- 格式契约：[openspec/changes/2026-11-15-max-ratio-phase2-ref/design.md](../../openspec/changes/2026-11-15-max-ratio-phase2-ref/design.md)
+- 格式契约：[openspec/changes/archive/2026-11-15-max-ratio-phase2-ref/design.md](../../openspec/changes/archive/2026-11-15-max-ratio-phase2-ref/design.md)
 
 本文件记录**实际写出的 `fqc-max-ref/v1` 归档**。数据是确定性合成的 5 Mb 随机参考 +
 wgsim 3× 双端短读；它证明参考位置/差异编码与外部参考校验链路可工作，不能代表人类 30×

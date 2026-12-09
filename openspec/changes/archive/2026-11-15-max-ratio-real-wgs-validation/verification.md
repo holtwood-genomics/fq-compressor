@@ -27,7 +27,7 @@
 
 脚本会校验固定 SHA，构建 hg38 minimap2 index，生成 PAF，运行压缩/verify/decompress/cmp，
 并生成 gzip/zstd/FQC/CRAM 对照。完整输入/归档 SHA、命令和边界见
-[2026-11-15-real-wgs-srr14724532.md](../../../docs/max-ratio-baselines/2026-11-15-real-wgs-srr14724532.md)。
+[2026-11-15-real-wgs-srr14724532.md](../../../../docs/max-ratio-baselines/2026-11-15-real-wgs-srr14724532.md)。
 
 ## Quality Gates
 

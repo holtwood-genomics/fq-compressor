@@ -3,7 +3,7 @@
 - 日期：2026-11-15
 - 状态：实验扩展已实现，待用户复核；不是最终对外格式
 - 基础：[Phase 2 参考原型](../2026-11-15-max-ratio-phase2-ref/design.md)
-- 基线：[2026-11-15-id-codec.md](../../../docs/max-ratio-baselines/2026-11-15-id-codec.md)
+- 基线：[2026-11-15-id-codec.md](../../../../docs/max-ratio-baselines/2026-11-15-id-codec.md)
 
 ## 为什么
 
