@@ -103,6 +103,24 @@ target_compile_definitions(fqc
         FQC_VERSION="${FQC_VERSION}"
 )
 
+# Portable Linux releases are fully static single-file artifacts: the binary carries
+# glibc/LLVM runtimes itself, so neither the host glibc version nor installed LLVM
+# runtime packages affect execution (a musl-only userland is the regression gate).
+# `-static` applies only to the product executable, never to tests or dev tools.
+# Strip the distribution binary at link time: portable artifacts optimize for
+# download size, while local debug/ASan/TSan builds keep their symbol tables.
+# `-rtlib=compiler-rt -unwindlib=libunwind` keep the statically linked runtime
+# surface on LLVM components (Apache-2.0 WITH LLVM-exception) instead of adding
+# GCC runtime objects to the glibc LGPL surface.
+if(FQC_PORTABLE AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    target_link_options(fqc PRIVATE
+        -static
+        -Wl,--strip-all
+        -rtlib=compiler-rt
+        -unwindlib=libunwind
+    )
+endif()
+
 target_include_directories(fqc
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}

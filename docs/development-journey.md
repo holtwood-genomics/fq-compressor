@@ -137,14 +137,14 @@ clip 后，5 Mb 随机参考 + wgsim 3× 双端 150 bp 上，R1 17,423,235 B →
 重复压缩 SHA 一致。但这只是机制验证：参考不计入、质量恒定 Q23、随机参考、不支持
 `S/H/N/P`，不是人类 30× WGS 的第一梯队结论。见
 [2026-11-15-ref-cigar.md](max-ratio-baselines/2026-11-15-ref-cigar.md)、
-[Phase 2.2 格式契约](../openspec/changes/2026-11-15-max-ratio-phase2-cigar/design.md)。
+[Phase 2.2 格式契约](../openspec/changes/archive/2026-11-15-max-ratio-phase2-cigar/design.md)。
 
 Phase 2.1 把 ID 流从“整段 raw + zstd”改成自适应 front coding：每块同时尝试 raw 与
 “与上一条记录的公共前缀 + 后缀”两种逻辑流，各自 zstd19 后取较小者。真实 WGS/NovaSeq
 头部 ID 探针约 −99%，随机 wgsim ID 自动回退 raw；人工结构化 ID 合成 R1 为 331,553 B
 （53.385× raw），`verify`/`cmp` 通过。这个数字仍是合成机制验证，不是真实 WGS。见
 [ID codec 基线](max-ratio-baselines/2026-11-15-id-codec.md)、
-[ID codec 契约](../openspec/changes/2026-11-15-max-ratio-phase2-id-codec/design.md)。
+[ID codec 契约](../openspec/changes/archive/2026-11-15-max-ratio-phase2-id-codec/design.md)。
 
 Phase 2.2 再把 CIGAR 从“只接受纯 M”扩到 `M/=/X/I/D` 与左右 clip：纯 M 保持旧布局，
 扩展记录存 query 范围、操作表、I 的 base code 与 clip；负链在 reverse-complement 后的
@@ -173,19 +173,19 @@ R1/R2 `cmp` 通过，重复压缩 SHA 一致，旧 R1 单端归档仍可读且�
 - 设计、证据矩阵与本地实验：[docs/max-ratio-design.md](max-ratio-design.md)
 - 决策：[ADR-0003](decisions/0003-max-ratio-mode.md)
 - 参考原型实测：[docs/max-ratio-baselines/2026-11-15-ref-container.md](max-ratio-baselines/2026-11-15-ref-container.md)
-- 参考原型契约：[openspec/changes/2026-11-15-max-ratio-phase2-ref/design.md](../openspec/changes/2026-11-15-max-ratio-phase2-ref/design.md)
+- 参考原型契约：[openspec/changes/archive/2026-11-15-max-ratio-phase2-ref/design.md](../openspec/changes/archive/2026-11-15-max-ratio-phase2-ref/design.md)
 - 参考原型笔记：[.agents/notes/implemented/architecture/2026-11-15-max-ratio-phase2-ref.md](../.agents/notes/implemented/architecture/2026-11-15-max-ratio-phase2-ref.md)
 - 真实 WGS paired 实测：[docs/max-ratio-baselines/2026-11-15-real-wgs-paired.md](max-ratio-baselines/2026-11-15-real-wgs-paired.md)
-- 真实 WGS paired 契约：[openspec/changes/2026-11-15-max-ratio-paired-end/design.md](../openspec/changes/2026-11-15-max-ratio-paired-end/design.md)
+- 真实 WGS paired 契约：[openspec/changes/archive/2026-11-15-max-ratio-paired-end/design.md](../openspec/changes/archive/2026-11-15-max-ratio-paired-end/design.md)
 - 真实 WGS paired 笔记：[.agents/notes/implemented/architecture/2026-11-15-max-ratio-paired-end.md](../.agents/notes/implemented/architecture/2026-11-15-max-ratio-paired-end.md)
 - ID codec 实测：[docs/max-ratio-baselines/2026-11-15-id-codec.md](max-ratio-baselines/2026-11-15-id-codec.md)
-- ID codec 契约：[openspec/changes/2026-11-15-max-ratio-phase2-id-codec/design.md](../openspec/changes/2026-11-15-max-ratio-phase2-id-codec/design.md)
+- ID codec 契约：[openspec/changes/archive/2026-11-15-max-ratio-phase2-id-codec/design.md](../openspec/changes/archive/2026-11-15-max-ratio-phase2-id-codec/design.md)
 - ID codec 笔记：[.agents/notes/implemented/architecture/2026-11-15-max-ratio-phase2-id-codec.md](../.agents/notes/implemented/architecture/2026-11-15-max-ratio-phase2-id-codec.md)
 - 提案笔记：[.agents/notes/proposed/architecture/2026-11-14-max-ratio-mode.md](../.agents/notes/proposed/architecture/2026-11-14-max-ratio-mode.md)
 - 旧调研的适用范围修正：[docs/fastq-compression-survey.md](fastq-compression-survey.md)
-- Phase 0 测量底座提案：[openspec/changes/2026-11-14-max-ratio-phase0-benchmark](../openspec/changes/2026-11-14-max-ratio-phase0-benchmark/proposal.md)
-- 质量 codec 提案：[openspec/changes/2026-11-15-max-ratio-quality-codec](../openspec/changes/2026-11-15-max-ratio-quality-codec/proposal.md)
-- Phase 1 容器契约：[openspec/changes/2026-11-15-max-ratio-phase1-container](../openspec/changes/2026-11-15-max-ratio-phase1-container/proposal.md)
+- Phase 0 测量底座提案：[openspec/changes/archive/2026-11-14-max-ratio-phase0-benchmark](../openspec/changes/archive/2026-11-14-max-ratio-phase0-benchmark/proposal.md)
+- 质量 codec 提案：[openspec/changes/archive/2026-11-15-max-ratio-quality-codec](../openspec/changes/archive/2026-11-15-max-ratio-quality-codec/proposal.md)
+- Phase 1 容器契约：[openspec/changes/archive/2026-11-15-max-ratio-phase1-container](../openspec/changes/archive/2026-11-15-max-ratio-phase1-container/proposal.md)
 - 实验容器基线：[docs/max-ratio-baselines/2026-11-15-max-container.md](max-ratio-baselines/2026-11-15-max-container.md)
 - 容器实现笔记：[.agents/notes/implemented/architecture/2026-11-15-max-ratio-phase1-container.md](../.agents/notes/implemented/architecture/2026-11-15-max-ratio-phase1-container.md)
 - 数据集 manifest：[docs/max-ratio-baselines/datasets.md](max-ratio-baselines/datasets.md)

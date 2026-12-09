@@ -2,6 +2,26 @@
 
 ## [未发布]
 
+### 构建
+
+- **Release 改为 fully static 单文件**：`clang-release-portable` 对产品 `fqc` 目标
+  使用 `-static -Wl,--strip-all -rtlib=compiler-rt -unwindlib=libunwind`，glibc 与 LLVM
+  runtime 全部静态链入，产物在 musl-only userland 直接运行。CI 与发布 workflow 用
+  `scripts/check_portable_runtime.sh` 拒绝任何 `INTERP` 动态解释器，并在固定 digest
+  Alpine/musl 容器内执行 smoke / 完整 round-trip；Release 资产新增
+  `RUNTIME_VERSIONS.txt` 记录构建侧 glibc/LLVM runtime 包版本，用于 glibc CVE 回溯
+  与重建对照。曾评估 pinned Zig + glibc 2.17 动态基线替代路线并实测否决：
+  `zig cc` 会把 `-O3` 静默降级为 `-O2` 且 thin-LTO 后端优化级别不可控，54 MiB
+  真实语料上压缩吞吐回退约 30%（详见决策笔记）。
+- **搬迁后的构建诊断**：`build.sh` / `test.sh` 检测 CMake cache 中过期源码路径，
+  直接报告仓库搬移导致的 stale build directory，而不是让 Ninja 在旧路径失败。
+
+### 开源卫生
+
+- 修正 `CODEOWNERS` owner、`conan.lock` diff 属性、Pages 压缩比口径与第三方许可证
+  声明（补 htscodecs、LLVM runtime 与静态链入 glibc 的 LGPL 声明）；8 个已完成 max-ratio
+  OpenSpec changes 移入 `openspec/changes/archive/`，并同步全仓引用。
+
 ## [0.2.1] - 2026-11-19
 
 ### 构建
@@ -27,7 +47,7 @@
   `cmp` 通过，重复压缩 SHA 一致；新代码重压旧 R1 归档逐字节一致。**边界**：external
   reference/PAF 不计入；不是完整 30× paired run；不是跨 mate 质量/ID 联合模型。→ 详见
   `docs/max-ratio-baselines/2026-11-15-real-wgs-paired.md`、
-  `openspec/changes/2026-11-15-max-ratio-paired-end/design.md`、
+  `openspec/changes/archive/2026-11-15-max-ratio-paired-end/design.md`、
   `.agents/notes/implemented/architecture/2026-11-15-max-ratio-paired-end.md`
 
 - **真实 WGS 参考归档验收（`SRR14724532` R1 + 完整 hg38）**：用 298,974 条真实 WGS
@@ -60,7 +80,7 @@
   质量恒定 Q23；只支持 PAF CIGAR，不支持 S/H/N/P、长读 spliced alignment、BAM/CRAM、
   内置 mapper、跨 mate 质量/ID 联合或完整 30× paired run 验收；canonical LF 之外的字节保真仍未实现。
   → 详见 `docs/max-ratio-baselines/2026-11-15-ref-cigar.md`、
-  `openspec/changes/2026-11-15-max-ratio-phase2-cigar/design.md`、
+  `openspec/changes/archive/2026-11-15-max-ratio-phase2-cigar/design.md`、
   `.agents/notes/implemented/architecture/2026-11-15-max-ratio-phase2-cigar.md`
 
 - **Phase 1 实验容器 `fqc-max/v1`（ratio-first 原型）**：新增独立 magic/全局头/块头/
@@ -74,7 +94,7 @@
   `+` 行内容/CRLF/空 read 未保真；`--max-ratio` 顶层开关、正式参考模式/伪基因组
   未实现；默认 CLI 与 `fqc-sequential/v2` 不变。→ 详见
   `docs/max-ratio-baselines/2026-11-15-max-container.md`、
-  `openspec/changes/2026-11-15-max-ratio-phase1-container/design.md`、
+  `openspec/changes/archive/2026-11-15-max-ratio-phase1-container/design.md`、
   `.agents/notes/implemented/architecture/2026-11-15-max-ratio-phase1-container.md`
 
 - **Phase 2 参考压缩原型 `fqc-max-ref/v1`（开发工具）**：新增 `tools/ref_archive` /
@@ -91,7 +111,7 @@
   mapper/BAM、clip/indel、参考嵌入、SHA-256、跨 mate 联合或完整 30× paired run 验收；
   canonical LF 之外不保真。→ 详见
   `docs/max-ratio-baselines/2026-11-15-ref-container.md`、
-  `openspec/changes/2026-11-15-max-ratio-phase2-ref/design.md`、
+  `openspec/changes/archive/2026-11-15-max-ratio-phase2-ref/design.md`、
   `.agents/notes/implemented/architecture/2026-11-15-max-ratio-phase2-ref.md`
 
 - **Phase 2.1 自适应 ID front coding（`fqc-max-ref/v1` 扩展）**：block header 的
@@ -103,7 +123,7 @@
   `verify` 与 `cmp` 通过。**边界**：53.385× 是合成机制验证，不是真实 30× WGS；参考
   不计入、质量恒定 Q23、无数字 token/delta 或跨 mate 联合 ID 编码。→ 详见
   `docs/max-ratio-baselines/2026-11-15-id-codec.md`、
-  `openspec/changes/2026-11-15-max-ratio-phase2-id-codec/design.md`、
+  `openspec/changes/archive/2026-11-15-max-ratio-phase2-id-codec/design.md`、
   `.agents/notes/implemented/architecture/2026-11-15-max-ratio-phase2-id-codec.md`
 
 - **vendored htscodecs fqzcomp 最小子集**：固定 `v1.6.7` tag/peeled commit/tarball
@@ -369,7 +389,7 @@
   子集（298,974 reads，WGS 分箱质量）/完整 35× run manifest 的 accession、ENA MD5、
   本地 SHA/字节数与口径边界；WGS 完整 run 未下载。
 - **压缩比专项调研与最高压缩比方案**：新增 `docs/max-ratio-design.md`、ADR-0003、提案笔记
-  与 `openspec/changes/2026-11-14-max-ratio-phase0-benchmark/`。记录 2025–2026 年
+  与 `openspec/changes/archive/2026-11-14-max-ratio-phase0-benchmark/`。记录 2025–2026 年
   ORA/Genozip/SPRING/PgRC2/Mstcom/FQSqueezer/fqxv/FastqCA 等方案的压缩比、代价与可比性
   边界；补充真实 HiSeq 小样本的流级实验、合成数据反例、许可证边界与结论→来源矩阵。
   明确实现顺序为 Phase 0 测量底座 → Phase 1 质量/ID/metadata → Phase 2 有参
@@ -382,9 +402,9 @@
   `docs/max-ratio-baselines/2026-11-15-quality-codecs.md`、
   `docs/max-ratio-baselines/2026-11-15-max-container.md`、
   `docs/max-ratio-baselines/2026-11-15-ref-container.md`、
-  `openspec/changes/2026-11-14-max-ratio-phase0-benchmark/proposal.md`、
-  `openspec/changes/2026-11-15-max-ratio-phase1-container/proposal.md`、
-  `openspec/changes/2026-11-15-max-ratio-phase2-ref/proposal.md`
+  `openspec/changes/archive/2026-11-14-max-ratio-phase0-benchmark/proposal.md`、
+  `openspec/changes/archive/2026-11-15-max-ratio-phase1-container/proposal.md`、
+  `openspec/changes/archive/2026-11-15-max-ratio-phase2-ref/proposal.md`
 
 ## [0.1.0] - 2026-08-21
 

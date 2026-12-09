@@ -36,6 +36,11 @@ sha256sum -c --ignore-missing SHA256SUMS
 chmod +x fqc && ./fqc --version
 ```
 
+从下一版起，发布二进制是 fully static 单文件：glibc 与 LLVM runtime 全部静态
+链入，不依赖宿主 libc 版本或任何已安装的 runtime 包，musl-only userland 也可直接
+运行；v0.2.1 及更早资产仍按旧的动态 runtime 契约分发。注意宿主系统的 glibc 安全
+更新不会作用于已发布的静态二进制，runtime 修复随本项目的新版 Release 传递。
+
 > Release 在打 `v*` tag 时由 CI 校验 tag、`VERSION` 与 CHANGELOG、构建并创建
 > draft（见 [.github/workflows/release.yml](.github/workflows/release.yml)）；
 > 发布前会跑一次 round-trip + verify 回归 sanity，维护者核对产物后手动发布。
@@ -138,7 +143,7 @@ FASTQ 记录的信息字段——ID、序列、质量值——按**列式分离*
 当前实现是 fast 流式模式；若目标是最高压缩比，需要换算法结构（参考映射或全局伪基因组 +
 质量上下文编码），设计见 [docs/max-ratio-design.md](docs/max-ratio-design.md)，Phase 0
 测量底座提案见
-[openspec/changes/2026-11-14-max-ratio-phase0-benchmark](openspec/changes/2026-11-14-max-ratio-phase0-benchmark/proposal.md)。
+[openspec/changes/archive/2026-11-14-max-ratio-phase0-benchmark](openspec/changes/archive/2026-11-14-max-ratio-phase0-benchmark/proposal.md)。
 Phase 0 探针/数据集 manifest、Phase 1 质量 codec 探针与 Phase 1 实验容器
 `fqc-max/v1` 已实现：fqzcomp 在本地 HiSeq 全质量比 zstd19 小 17.7%，在 NovaSeq
 RNA-Seq 分箱质量头部小 22.9%，在 WGS 分箱质量头部小 23.2%。实验容器
@@ -191,16 +196,16 @@ alignment、跨 mate 质量/ID 联合模型、伪基因组（Phase 3）与最终
 | max-ratio 一页纸总结 | [docs/max-ratio-one-pager.md](docs/max-ratio-one-pager.md) |
 | 质量 codec 实验（fqzcomp vs zstd） | [docs/max-ratio-baselines/2026-11-15-quality-codecs.md](docs/max-ratio-baselines/2026-11-15-quality-codecs.md) |
 | Phase 1 实验容器实测（`fqc-max/v1`） | [docs/max-ratio-baselines/2026-11-15-max-container.md](docs/max-ratio-baselines/2026-11-15-max-container.md) |
-| Phase 1 容器格式契约 | [openspec/changes/2026-11-15-max-ratio-phase1-container/design.md](openspec/changes/2026-11-15-max-ratio-phase1-container/design.md) |
+| Phase 1 容器格式契约 | [openspec/changes/archive/2026-11-15-max-ratio-phase1-container/design.md](openspec/changes/archive/2026-11-15-max-ratio-phase1-container/design.md) |
 | Phase 2 参考原型实测（`fqc-max-ref/v1`） | [docs/max-ratio-baselines/2026-11-15-ref-container.md](docs/max-ratio-baselines/2026-11-15-ref-container.md) |
-| Phase 2 参考格式契约 | [openspec/changes/2026-11-15-max-ratio-phase2-ref/design.md](openspec/changes/2026-11-15-max-ratio-phase2-ref/design.md) |
+| Phase 2 参考格式契约 | [openspec/changes/archive/2026-11-15-max-ratio-phase2-ref/design.md](openspec/changes/archive/2026-11-15-max-ratio-phase2-ref/design.md) |
 | Phase 2.1 ID codec 实测 | [docs/max-ratio-baselines/2026-11-15-id-codec.md](docs/max-ratio-baselines/2026-11-15-id-codec.md) |
-| Phase 2.1 ID codec 契约 | [openspec/changes/2026-11-15-max-ratio-phase2-id-codec/design.md](openspec/changes/2026-11-15-max-ratio-phase2-id-codec/design.md) |
+| Phase 2.1 ID codec 契约 | [openspec/changes/archive/2026-11-15-max-ratio-phase2-id-codec/design.md](openspec/changes/archive/2026-11-15-max-ratio-phase2-id-codec/design.md) |
 | Phase 2.2 CIGAR 实测（合成） | [docs/max-ratio-baselines/2026-11-15-ref-cigar.md](docs/max-ratio-baselines/2026-11-15-ref-cigar.md) |
 | Phase 2 真实 WGS R1 实测 | [docs/max-ratio-baselines/2026-11-15-real-wgs-srr14724532.md](docs/max-ratio-baselines/2026-11-15-real-wgs-srr14724532.md) |
 | Phase 2.3 真实 WGS paired 实测 | [docs/max-ratio-baselines/2026-11-15-real-wgs-paired.md](docs/max-ratio-baselines/2026-11-15-real-wgs-paired.md) |
-| Phase 2.2 CIGAR 契约 | [openspec/changes/2026-11-15-max-ratio-phase2-cigar/design.md](openspec/changes/2026-11-15-max-ratio-phase2-cigar/design.md) |
-| Phase 2.3 paired 契约 | [openspec/changes/2026-11-15-max-ratio-paired-end/design.md](openspec/changes/2026-11-15-max-ratio-paired-end/design.md) |
+| Phase 2.2 CIGAR 契约 | [openspec/changes/archive/2026-11-15-max-ratio-phase2-cigar/design.md](openspec/changes/archive/2026-11-15-max-ratio-phase2-cigar/design.md) |
+| Phase 2.3 paired 契约 | [openspec/changes/archive/2026-11-15-max-ratio-paired-end/design.md](openspec/changes/archive/2026-11-15-max-ratio-paired-end/design.md) |
 | 参考压缩开发工具 | [tools/ref_archive/README.md](tools/ref_archive/README.md) |
 | Phase 0 压缩比探针（开发工具） | [tools/ratio_probe/README.md](tools/ratio_probe/README.md) |
 | 质量 codec 探针（开发工具） | [tools/quality_probe/README.md](tools/quality_probe/README.md) |

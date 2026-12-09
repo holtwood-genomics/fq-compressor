@@ -5,6 +5,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
+# shellcheck source=scripts/cmake_cache_guard.sh
+source "$SCRIPT_DIR/cmake_cache_guard.sh"
 
 # 默认值
 PRESET="${1:-clang-debug}"
@@ -16,7 +18,7 @@ print_usage() {
     echo "Available presets:"
     echo "  clang-debug            - Clang Debug build (recommended for development)"
     echo "  clang-release          - Clang Release build"
-    echo "  clang-release-portable - Clang Release build without -march=native (distributable)"
+    echo "  clang-release-portable - Distributable fully static Release build (no native tuning)"
     echo "  clang-fuzz             - Clang Debug + libFuzzer harnesses (parser/archive reader)"
     echo "  clang-asan             - Clang with AddressSanitizer"
     echo "  clang-tsan             - Clang with ThreadSanitizer"
@@ -52,7 +54,10 @@ echo ""
 # 检查 Conan 依赖是否已安装
 # Conan 2.x 生成的 toolchain 文件位于嵌套路径 build/<preset>/build/<BuildType>/generators/
 BUILD_DIR="build/$PRESET"
+fqc_check_cmake_cache_path "$BUILD_DIR" "$PROJECT_DIR"
+
 if ! find "$BUILD_DIR" -name "conan_toolchain.cmake" -print -quit 2>/dev/null | grep -q .; then
+
     # 补救命令必须带 build_type 与 clang/libc++ 设置：缺省 profile 是
     # Release+gcc，会把 toolchain 生成到 build/Release/generators 且 ABI 不符，
     # 照旧提示执行后仍无法配置 preset。

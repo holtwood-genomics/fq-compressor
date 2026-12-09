@@ -327,16 +327,16 @@ NovaSeq 6000、约 35×、双端 `fastq.gz`，8 线程；Genozip 使用 `--refer
 - FastqCA, *Front Genet* 17, 1827471 (2026)。
 - CoLoRd, *Nat Methods* 19, 441–444 (2022)；NanoSpring, *Sci Rep* 13, 1999 (2023)。
 - Phase 0 测量底座提案：
-  [openspec/changes/2026-11-14-max-ratio-phase0-benchmark/proposal.md](../openspec/changes/2026-11-14-max-ratio-phase0-benchmark/proposal.md)。
+  [openspec/changes/archive/2026-11-14-max-ratio-phase0-benchmark/proposal.md](../openspec/changes/archive/2026-11-14-max-ratio-phase0-benchmark/proposal.md)。
 - 本地质量 codec 实验与数据集：
   [docs/max-ratio-baselines/2026-11-15-quality-codecs.md](max-ratio-baselines/2026-11-15-quality-codecs.md)、
   [docs/max-ratio-baselines/datasets.md](max-ratio-baselines/datasets.md)。
 - Phase 1 实验容器：
   [docs/max-ratio-baselines/2026-11-15-max-container.md](max-ratio-baselines/2026-11-15-max-container.md)、
-  [openspec/changes/2026-11-15-max-ratio-phase1-container/design.md](../openspec/changes/2026-11-15-max-ratio-phase1-container/design.md)。
+  [openspec/changes/archive/2026-11-15-max-ratio-phase1-container/design.md](../openspec/changes/archive/2026-11-15-max-ratio-phase1-container/design.md)。
 - Phase 2 参考原型：
   [docs/max-ratio-baselines/2026-11-15-ref-container.md](max-ratio-baselines/2026-11-15-ref-container.md)、
-  [openspec/changes/2026-11-15-max-ratio-phase2-ref/design.md](../openspec/changes/2026-11-15-max-ratio-phase2-ref/design.md)。
+  [openspec/changes/archive/2026-11-15-max-ratio-phase2-ref/design.md](../openspec/changes/archive/2026-11-15-max-ratio-phase2-ref/design.md)。
 - Phase 2.1 ID codec：
   [docs/max-ratio-baselines/2026-11-15-id-codec.md](max-ratio-baselines/2026-11-15-id-codec.md)、
-  [openspec/changes/2026-11-15-max-ratio-phase2-id-codec/design.md](../openspec/changes/2026-11-15-max-ratio-phase2-id-codec/design.md)。
+  [openspec/changes/archive/2026-11-15-max-ratio-phase2-id-codec/design.md](../openspec/changes/archive/2026-11-15-max-ratio-phase2-id-codec/design.md)。

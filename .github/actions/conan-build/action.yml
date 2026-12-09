@@ -1,8 +1,8 @@
 name: 'Conan build'
 description: |
-  Install the clang-18/libc++ toolchain, run `conan install`, then build a
-  CMake preset. Shared by ci.yml and release.yml so the toolchain/conan steps
-  have a single source of truth.
+  Install the clang-18 toolchain, run `conan install`, then build a CMake preset.
+  Shared by ci.yml and release.yml so the toolchain/conan steps have a single
+  source of truth.
 
   ccache is wired up when present on PATH (CI provides it via
   ccache-action): CMAKE_<LANG>_COMPILER_LAUNCHER is exported from the
@@ -11,7 +11,7 @@ description: |
 
 inputs:
   preset:
-    description: 'CMake preset to build (clang-debug / clang-asan / clang-tsan / clang-fuzz / clang-coverage / clang-release-portable)'
+    description: 'CMake preset to build (clang-debug / clang-release-portable / clang-asan / clang-tsan / clang-fuzz / clang-coverage)'
     required: true
   conan-build-type:
     description: "Conan `build_type` setting (Debug / Release)"
@@ -40,26 +40,30 @@ inputs:
 runs:
   using: 'composite'
   steps:
-    # 依赖包按 settings（libcxx/build_type）而非 preset 分组缓存：相同 settings
-    # 的 preset（如 clang-debug 与 clang-coverage）共享同一份包缓存；key 绑定
-    # conan.lock，锁文件变更后自动失效，restore-keys 兜底部分命中。
+    # 依赖包按 settings 而非 preset 分组缓存：相同 settings 的 preset 共享同一
+    # 份包缓存；key 绑定 conan.lock，锁文件变更后自动失效。
     - name: Restore Conan package cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: ~/.conan2
-        key: conan-${{ runner.os }}-clang18-${{ inputs.conan-libcxx }}-${{ inputs.conan-build-type }}-${{ hashFiles('conan.lock') }}
+        key: conan-${{ runner.os }}-${{ inputs.conan-libcxx }}-${{ inputs.conan-build-type }}-${{ hashFiles('conan.lock') }}
         restore-keys: |
-          conan-${{ runner.os }}-clang18-${{ inputs.conan-libcxx }}-${{ inputs.conan-build-type }}-
+          conan-${{ runner.os }}-${{ inputs.conan-libcxx }}-${{ inputs.conan-build-type }}-
 
-    - name: Install toolchain
+    - name: Install clang-18 toolchain
       shell: bash
       run: |
         sudo apt-get update -qq
         sudo apt-get install -y -qq \
-          clang-18 clang-format-18 libc++-18-dev libc++abi-18-dev ninja-build
+          clang-18 clang-format-18 libc++-18-dev libc++abi-18-dev \
+          libclang-rt-18-dev libunwind-18-dev ninja-build
         sudo update-alternatives --install /usr/bin/clang clang /usr/bin/clang-18 100
         sudo update-alternatives --install /usr/bin/clang++ clang++ /usr/bin/clang++-18 100
         sudo update-alternatives --install /usr/bin/clang-format clang-format /usr/bin/clang-format-18 100
+
+    - name: Install Conan
+      shell: bash
+      run: |
         # 钉版本：conan 2.x 的小版本间对图解析/lockfile 语义有差异，浮动安装
         # 会让"本地能装、CI 装不上"这类问题随机出现。
         pip install conan==2.31.2 --quiet

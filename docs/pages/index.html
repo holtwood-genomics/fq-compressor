@@ -80,7 +80,7 @@
       <section class="section" id="overview" data-cat="overview">
         <div class="hero">
           <h1><span class="fqc">fq-compressor</span> · FQC v2 设计笔记</h1>
-          <p class="tagline">把 FASTQ 压成<b>小而可校验</b>的归档：内存可控、管道友好、压缩比约 2.8–2.9×。本页从格式、算法、架构三个视角解析其设计。</p>
+          <p class="tagline">把 FASTQ 压成<b>小而可校验</b>的归档：内存可控、管道友好、压缩比视数据而定——合成 realistic 约 2.6–3.4×、真实语料 1.96–4.15×。本页从格式、算法、架构三个视角解析其设计。</p>
           <div class="badges">
             <span class="badge accent-cyan">fqc-sequential/v2</span>
             <span class="badge accent-green">C++23</span>
@@ -479,6 +479,7 @@ $fqc compress   -i R1.fastq.gz -2 R2.fastq.gz -o paired.fqc <span class="c"># �
             </thead>
             <tbody>
               <tr><td><code>fqc::format</code></td><td>线上格式、流编码、校验和、内存预检</td></tr>
+              <tr><td><code>fqc::pipeline</code></td><td>MPMC 队列、reorder / 保序提交、in-flight 限额、压缩 / 解压 / 并行解析流水线</td></tr>
               <tr><td><code>fqc::commands</code></td><td>profile 判定与单引擎有界执行</td></tr>
               <tr><td><code>fqc::io</code></td><td>FASTQ 解析、gzip 输入、文件 / stdin / stdout 流工厂</td></tr>
               <tr><td><code>fqc::common</code></td><td>记录、结构化错误、日志</td></tr>

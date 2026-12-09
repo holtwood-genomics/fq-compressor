@@ -58,7 +58,8 @@ Dockerfile* text eol=lf
 *.lib binary
 
 # Lock files
-*.lock binary
+# conan.lock 是 JSON 文本；按文本 diff，支撑依赖审查与冲突合并。
+conan.lock text eol=lf diff
 
 # FASTQ data files
 *.fastq binary

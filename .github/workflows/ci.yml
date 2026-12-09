@@ -155,7 +155,7 @@ jobs:
     if: needs.changes.outputs.docs_only != 'true'
     # 每次提交都编译 Release 配置（IPO/LTO + 可移植开关），否则 Release-only
     # 的编译失败要等到打 tag 才被发现；FQC_PORTABLE=ON 同时保证预发布的
-    # 二进制不依赖 runner CPU（-march=native）。
+    # 二进制不依赖 runner CPU（-march=native）或任何非 glibc 动态 runtime。
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -174,6 +174,19 @@ jobs:
 
       - name: Test (clang-release-portable)
         run: ./scripts/test.sh clang-release-portable
+
+      - name: Check portable runtime is fully static
+        run: ./scripts/check_portable_runtime.sh build/clang-release-portable/src/fqc
+
+      # musl-only userland smoke：Alpine 容器里没有 glibc，是“假便携”（动态
+      # glibc 依赖泄漏）最直接的负环境。fully static 产物必须在没有 glibc 的
+      # userland 里正常运行。镜像 digest 固定，避免测试环境漂移。
+      - name: Run binary in musl-only container
+        run: |
+          docker run --rm \
+            -v "$PWD/build/clang-release-portable/src/fqc:/fqc:ro" \
+            alpine@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab \
+            /fqc --version
 
   fuzz:
     needs: changes

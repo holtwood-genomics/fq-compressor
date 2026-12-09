@@ -226,7 +226,7 @@ Footer 的滚动校验和把每帧的 8 字节校验和依次喂入全局 XXH64�
   逻辑流，质量流 fqzcomp 分块自适应，独立 magic/校验和；实测 HiSeq 5.087× raw、
   NovaSeq 头部 8.165× raw、WGS 头部 7.790× raw，`max-verify` 与 `cmp` 通过。见
   [实验容器基线](docs/max-ratio-baselines/2026-11-15-max-container.md) 与
-  [格式契约](openspec/changes/2026-11-15-max-ratio-phase1-container/design.md)。
+  [格式契约](openspec/changes/archive/2026-11-15-max-ratio-phase1-container/design.md)。
 - `fqc_ref_archive` + `fqc-max-ref/v1`：外部参考 + PAF 位置/方向/mismatch +
   fqzcomp 质量流；Phase 2.2 支持 PAF `M/=/X/I/D` 与左右 clip。合成 5 Mb 参考 /
   3× 双端 150 bp 上 R1/R2 为 792,217 / 796,633 B（21.993× / 21.871× raw），
@@ -249,15 +249,15 @@ Footer 的滚动校验和把每帧的 8 字节校验和依次喂入全局 XXH64�
   [Phase 2.2 基线](docs/max-ratio-baselines/2026-11-15-ref-cigar.md)、
   [Phase 2 基线](docs/max-ratio-baselines/2026-11-15-ref-container.md)、
   [ID codec 基线](docs/max-ratio-baselines/2026-11-15-id-codec.md)、
-  [Phase 2.2 契约](openspec/changes/2026-11-15-max-ratio-phase2-cigar/design.md)、
-  [Phase 2.3 paired 契约](openspec/changes/2026-11-15-max-ratio-paired-end/design.md)。
+  [Phase 2.2 契约](openspec/changes/archive/2026-11-15-max-ratio-phase2-cigar/design.md)、
+  [Phase 2.3 paired 契约](openspec/changes/archive/2026-11-15-max-ratio-paired-end/design.md)。
 
 Phase 0 提案见
-[openspec/changes/2026-11-14-max-ratio-phase0-benchmark](openspec/changes/2026-11-14-max-ratio-phase0-benchmark/proposal.md)，
+[openspec/changes/archive/2026-11-14-max-ratio-phase0-benchmark](openspec/changes/archive/2026-11-14-max-ratio-phase0-benchmark/proposal.md)，
 质量 codec 提案见
-[openspec/changes/2026-11-15-max-ratio-quality-codec](openspec/changes/2026-11-15-max-ratio-quality-codec/proposal.md)，
+[openspec/changes/archive/2026-11-15-max-ratio-quality-codec](openspec/changes/archive/2026-11-15-max-ratio-quality-codec/proposal.md)，
 参考原型契约见
-[openspec/changes/2026-11-15-max-ratio-phase2-ref](openspec/changes/2026-11-15-max-ratio-phase2-ref/design.md)。
+[openspec/changes/archive/2026-11-15-max-ratio-phase2-ref](openspec/changes/archive/2026-11-15-max-ratio-phase2-ref/design.md)。
 它们都不改变 `fqc-sequential/v2` 或默认 CLI；`max-compress` 与 `fqc_ref_archive` 是
 显式实验入口，不是默认 max-ratio，也不覆盖 `+` 行/CRLF/空 read 的逐字节边界。
 

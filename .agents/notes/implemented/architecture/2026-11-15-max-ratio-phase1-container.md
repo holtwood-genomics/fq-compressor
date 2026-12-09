@@ -68,4 +68,4 @@ Status: implemented
   `format-check`、`notes verify`、`git diff --check`；Phase 1 当时记录为 19/19，Phase 2
   加入 `ref_archive_test` 后为 20/20。详细命令、输入/输出 SHA 与口径见
   [docs/max-ratio-baselines/2026-11-15-max-container.md](../../../../docs/max-ratio-baselines/2026-11-15-max-container.md)
-  与 [格式契约](../../../../openspec/changes/2026-11-15-max-ratio-phase1-container/design.md)。
+  与 [格式契约](../../../../openspec/changes/archive/2026-11-15-max-ratio-phase1-container/design.md)。

@@ -53,4 +53,4 @@ Phase 2 的 `fqc-max-ref/v1` 合成归档中，ID 流为 496,574 / 827,688 B，�
 - 详细数据与复现命令见
   [docs/max-ratio-baselines/2026-11-15-id-codec.md](../../../../docs/max-ratio-baselines/2026-11-15-id-codec.md)；
   契约见
-  [openspec/changes/2026-11-15-max-ratio-phase2-id-codec/design.md](../../../../openspec/changes/2026-11-15-max-ratio-phase2-id-codec/design.md)。
+  [openspec/changes/archive/2026-11-15-max-ratio-phase2-id-codec/design.md](../../../../openspec/changes/archive/2026-11-15-max-ratio-phase2-id-codec/design.md)。
