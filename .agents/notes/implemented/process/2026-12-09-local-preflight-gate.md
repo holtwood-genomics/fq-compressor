@@ -37,6 +37,14 @@ fuzz、coverage、musl 容器、release-build）。sanitizer/fuzz/musl 容器检
   userland，本地复现价值低。
 - **用 make/just 等任务运行器**：引入新依赖只为一个入口脚本，不值得。
 
+## Consequences
+
+- push 前有了一个统一本地入口，但它是便利层不是新门禁：不执行它的改动不会
+  被任何机制阻止，纪律仍靠维护者习惯；GitHub CI 的权威门禁地位不变。
+- 秒级检查集合固定在脚本内，未来新增快速检查（例如新的 spec 校验）需要
+  手动同步进 preflight.sh，存在与 CI 漂移的风险——接受，因为漂移方向只会是
+  CI 更严格，不会产生"本地绿、CI 红"以外的失败模式。
+
 ## Verification
 
 - `./scripts/preflight.sh --quick`：6 项秒级检查全绿（约 1 分钟）。
