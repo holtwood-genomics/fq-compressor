@@ -105,6 +105,13 @@ CC=clang CXX=clang++ conan install . --output-folder=build/clang-release-portabl
 CVE 回溯与重建对照。静态 glibc 的 NSS/iconv 约束对当前程序无影响（无用户/组
 数据库与网络查询）；若未来引入这类功能，必须重新评估。
 
+## push 前本地预检
+
+`./scripts/preflight.sh` 把快速门禁聚合成一键入口：秒级检查（whitespace、shell/YAML/JSON
+语法、clang-format、笔记门禁）+ `clang-debug` 增量构建与测试。`--quick` 只跑秒级检查
+（文档迭代），`--asan` 追加 sanitizer 套件。本地预检抓快速问题；GitHub CI 仍是权威
+合并门禁（sanitizer 全量、fuzz、coverage、musl 容器、release-build 矩阵不在本地重复）。
+
 ## 质量与 CI
 
 CI（`.github/workflows/ci.yml`，ubuntu-24.04）覆盖：clang-debug 构建与全部测试

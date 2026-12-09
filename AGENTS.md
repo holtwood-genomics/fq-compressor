@@ -10,6 +10,7 @@
 ./scripts/test.sh clang-asan        # sanitizer 构建 + 测试
 ./scripts/lint.sh format-check      # 检查格式
 ./scripts/lint.sh format            # 自动格式化
+./scripts/preflight.sh              # push 前本地预检（--quick 秒级 / --asan 含 sanitizer）
 ```
 
 ## 代码风格

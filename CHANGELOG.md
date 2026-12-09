@@ -13,6 +13,9 @@
   与重建对照。曾评估 pinned Zig + glibc 2.17 动态基线替代路线并实测否决：
   `zig cc` 会把 `-O3` 静默降级为 `-O2` 且 thin-LTO 后端优化级别不可控，54 MiB
   真实语料上压缩吞吐回退约 30%（详见决策笔记）。
+- **本地 push 前预检入口**：新增 `scripts/preflight.sh`，一键串行跑 whitespace/
+  shell/YAML/JSON 语法、clang-format、笔记门禁与 `clang-debug` 增量构建测试；
+  `--quick` 只跑秒级检查，`--asan` 追加 sanitizer 套件。
 - **搬迁后的构建诊断**：`build.sh` / `test.sh` 检测 CMake cache 中过期源码路径，
   直接报告仓库搬移导致的 stale build directory，而不是让 Ninja 在旧路径失败。
 
