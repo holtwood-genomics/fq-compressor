@@ -62,3 +62,28 @@ CI workflow 与 `.github/actions/conan-build/` 内联 clang-18；本地 conan pr
 
 教训与上面一致但更具体：**格式器必须与 CI 同版本**，编译器版本分歧可以接受，
 格式器不行——它的输出是 CI 的硬门禁输入。
+
+## 2026-12-10 补充：「本地 21」在本机从未真实生效，已恢复
+
+审计发现本机 `/usr/bin/clang` 是指向 llvm-18 的硬链接（2024-03 系统安装以来
+未变），而 preset 与 conan profile 的 `[buildenv]` 用的都是无版本 `clang/clang++`——
+**本地构建实际一直是 clang-18**，上文"本地 conan profile 用 clang-21"只有
+profile 标签为真，编译器二进制从来不是 21。依赖缓存因此长期处于
+"标签 21、实际 18 构建"的错配状态（正是 `2026-07-13-conan-toolchain-drift`
+postmortem 的 ABI 误标类）；只因依赖与项目实际都由同一个 clang-18 编译，
+实践一致，才没有爆发实际问题。
+
+恢复方式（用户拍板"恢复并存"而非统一为 18）：
+
+- 用户级符号链接 `~/.local/bin/clang{,++} → clang{,++}-21`（`~/.local/bin`
+  在 PATH 中先于 `/usr/bin`，与既有 `~/.local/bin/clang-format` 覆盖同一模式，
+  无需 sudo）；preset 无需改动——无版本编译器名正是 CI（只装 18）与本地
+  共用同一组 preset 的设计。
+- conan 依赖用 `--build='*'` 全部以真 21 源码重建（避免 18/21 libc++ 混链），
+  旧构建目录保留为 `build/*.bak-clang18` 供对照，可由人工删除。
+- 教训：「环境状态」不会自动维持——决策笔记写的是意图，机器现实会静默漂移
+  （或从未到位）。涉及编译器身份的验证不能只看 profile 标签，要看
+  `clang --version` 的实际解析结果；构建日志里的 `Compiler: Clang x.y.z`
+  才是事实源。
+- 验证（2026-12-10）：构建日志 `Compiler: Clang 21.1.8`；clang-debug 全量
+  重建 22/22 测试通过；clang-21 诊断下零编译告警。

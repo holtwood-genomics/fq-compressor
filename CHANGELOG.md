@@ -14,6 +14,9 @@
 
 ### 文档
 
+- **README 文档索引表压缩**：max-ratio 实验簇的 18 行逐 Phase 深链收敛为 4 行
+  （设计、一页纸、baselines 目录、开发工具）；逐 Phase 实测与契约经
+  baselines 各篇内联链接传递可达，不再在前门索引重复展开。
 - **max-ratio 实验数字单源化**：README/ARCHITECTURE/ALGORITHM 三个根文档中的
   测量数字（归档字节数、压缩比、mate delta 计数等，五处不同子集重复）全部归位
   `docs/max-ratio-baselines/` 与一页纸总结，根文档只保留机制描述与状态边界；

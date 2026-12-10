@@ -175,23 +175,9 @@ mapper/BAM、伪基因组（Phase 3）与最终逐字节格式仍未实现；`ma
 | 真实语料验收 | [docs/real-corpus.md](docs/real-corpus.md) |
 | 业界调研与差距分析 | [docs/fastq-compression-survey.md](docs/fastq-compression-survey.md) |
 | 最高压缩比方案（设计） | [docs/max-ratio-design.md](docs/max-ratio-design.md) |
-| max-ratio 数据集 manifest | [docs/max-ratio-baselines/datasets.md](docs/max-ratio-baselines/datasets.md) |
-| max-ratio 一页纸总结 | [docs/max-ratio-one-pager.md](docs/max-ratio-one-pager.md) |
-| 质量 codec 实验（fqzcomp vs zstd） | [docs/max-ratio-baselines/2026-11-15-quality-codecs.md](docs/max-ratio-baselines/2026-11-15-quality-codecs.md) |
-| Phase 1 实验容器实测（`fqc-max/v1`） | [docs/max-ratio-baselines/2026-11-15-max-container.md](docs/max-ratio-baselines/2026-11-15-max-container.md) |
-| Phase 1 容器格式契约 | [openspec/changes/archive/2026-11-15-max-ratio-phase1-container/design.md](openspec/changes/archive/2026-11-15-max-ratio-phase1-container/design.md) |
-| Phase 2 参考原型实测（`fqc-max-ref/v1`） | [docs/max-ratio-baselines/2026-11-15-ref-container.md](docs/max-ratio-baselines/2026-11-15-ref-container.md) |
-| Phase 2 参考格式契约 | [openspec/changes/archive/2026-11-15-max-ratio-phase2-ref/design.md](openspec/changes/archive/2026-11-15-max-ratio-phase2-ref/design.md) |
-| Phase 2.1 ID codec 实测 | [docs/max-ratio-baselines/2026-11-15-id-codec.md](docs/max-ratio-baselines/2026-11-15-id-codec.md) |
-| Phase 2.1 ID codec 契约 | [openspec/changes/archive/2026-11-15-max-ratio-phase2-id-codec/design.md](openspec/changes/archive/2026-11-15-max-ratio-phase2-id-codec/design.md) |
-| Phase 2.2 CIGAR 实测（合成） | [docs/max-ratio-baselines/2026-11-15-ref-cigar.md](docs/max-ratio-baselines/2026-11-15-ref-cigar.md) |
-| Phase 2 真实 WGS R1 实测 | [docs/max-ratio-baselines/2026-11-15-real-wgs-srr14724532.md](docs/max-ratio-baselines/2026-11-15-real-wgs-srr14724532.md) |
-| Phase 2.3 真实 WGS paired 实测 | [docs/max-ratio-baselines/2026-11-15-real-wgs-paired.md](docs/max-ratio-baselines/2026-11-15-real-wgs-paired.md) |
-| Phase 2.2 CIGAR 契约 | [openspec/changes/archive/2026-11-15-max-ratio-phase2-cigar/design.md](openspec/changes/archive/2026-11-15-max-ratio-phase2-cigar/design.md) |
-| Phase 2.3 paired 契约 | [openspec/changes/archive/2026-11-15-max-ratio-paired-end/design.md](openspec/changes/archive/2026-11-15-max-ratio-paired-end/design.md) |
-| 参考压缩开发工具 | [tools/ref_archive/README.md](tools/ref_archive/README.md) |
-| Phase 0 压缩比探针（开发工具） | [tools/ratio_probe/README.md](tools/ratio_probe/README.md) |
-| 质量 codec 探针（开发工具） | [tools/quality_probe/README.md](tools/quality_probe/README.md) |
+| max-ratio 一页纸总结（头条数字与口径边界） | [docs/max-ratio-one-pager.md](docs/max-ratio-one-pager.md) |
+| max-ratio 逐 Phase 实测台账与数据集 manifest | [docs/max-ratio-baselines/](docs/max-ratio-baselines/)（各篇内联对应 openspec 格式契约） |
+| max-ratio 开发工具（参考原型与探针） | [tools/ref_archive/README.md](tools/ref_archive/README.md) · [tools/ratio_probe/README.md](tools/ratio_probe/README.md) · [tools/quality_probe/README.md](tools/quality_probe/README.md) |
 | 路线图与开发历程 | [docs/roadmap.md](docs/roadmap.md) · [docs/development-journey.md](docs/development-journey.md) |
 | 问题复盘 | [docs/postmortems/](docs/postmortems/README.md) |
 | 决策记录 | [docs/decisions/](docs/decisions/README.md)（ADR）· `.agents/notes/`（改动级笔记） |
