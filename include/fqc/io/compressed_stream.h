@@ -43,19 +43,12 @@ enum class CompressionFormat : std::uint8_t {
     kBzip2 = 2,  ///< bzip2 (.bz2) - detected, not supported
     kXz = 3,     ///< xz/lzma (.xz) - detected, not supported
     kZstd = 4,   ///< zstd (.zst) - detected, not supported
-    kUnknown = 255
 };
 
 /// @brief Detect compression format from file magic bytes.
 /// @param data First few bytes of the file.
 /// @return Detected compression format.
 [[nodiscard]] CompressionFormat detectCompressionFormat(std::span<const std::uint8_t> data);
-
-/// @brief Detect compression format from file extension.
-/// @param path File path.
-/// @return Detected compression format.
-[[nodiscard]] CompressionFormat detectCompressionFormatFromExtension(
-    const std::filesystem::path& path);
 
 /// @brief Get human-readable name for compression format.
 /// @param format Compression format.
@@ -68,13 +61,12 @@ enum class CompressionFormat : std::uint8_t {
 
 /// @brief Stream buffer for gzip decompression.
 /// @note Uses zlib for streaming decompression.
-/// @note Internal implementation detail; kept public only so the move
-/// semantics (see the gzip-streambuf-move-loss postmortem) can be unit-tested.
+/// @note Internal implementation detail; kept public so decompression behavior
+/// can be unit-tested directly. Immobile like every streambuf: moving one would
+/// have to transfer the half-consumed get area, the bug behind the
+/// gzip-streambuf-move-loss postmortem -- the operation simply does not exist.
 class GzipStreamBuf : public std::streambuf {
 public:
-    /// @brief Default constructor (for move semantics).
-    GzipStreamBuf() = default;
-
     /// @brief Construct a gzip stream buffer.
     /// @param source Source stream to decompress.
     /// @param bufferSize Internal buffer size.
@@ -83,13 +75,11 @@ public:
     /// @brief Destructor.
     ~GzipStreamBuf() override;
 
-    // Non-copyable
+    // Non-copyable, non-movable
     GzipStreamBuf(const GzipStreamBuf&) = delete;
     GzipStreamBuf& operator=(const GzipStreamBuf&) = delete;
-
-    // Movable
-    GzipStreamBuf(GzipStreamBuf&& other) noexcept;
-    GzipStreamBuf& operator=(GzipStreamBuf&& other) noexcept;
+    GzipStreamBuf(GzipStreamBuf&&) = delete;
+    GzipStreamBuf& operator=(GzipStreamBuf&&) = delete;
 
 protected:
     /// @brief Underflow handler - refill buffer.
@@ -173,7 +163,7 @@ private:
     std::unique_ptr<std::streambuf> decompressBuf_;
 
     /// @brief Detected compression format.
-    CompressionFormat format_ = CompressionFormat::kUnknown;
+    CompressionFormat format_ = CompressionFormat::kNone;
 };
 
 // =============================================================================

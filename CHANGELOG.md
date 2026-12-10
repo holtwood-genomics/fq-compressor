@@ -2,6 +2,16 @@
 
 ## [未发布]
 
+### 删除
+
+- **KISS 审计清理无消费方死代码**（净删 175 行）：`GzipStreamBuf` 的 move 语义
+  （生产无任何 move 路径，改为显式 immobile，move-loss postmortem 的 bug 类在
+  编译期不再可能复现）；扩展名压缩格式探测及 1 字节文件回退分支（仅影响病态
+  输入的报错分类）；`CompressionFormat::kUnknown` 死枚举值；`FastqParser` 的
+  `lineNumber()`/`recordNumber()` 访问器、`ReadRecord::length()` 等零消费方表面；
+  `main.cpp` 与 `format/max_ratio.h` 双份事实源的 max 默认值常量改为单源。
+  决策与保留项论证见 `.agents/notes/implemented/simplification/2026-12-10-kiss-audit-dead-code.md`。
+
 ### 构建
 
 - **preflight whitespace/conflict-marker 检查覆盖 untracked 文件**：`git diff --check HEAD`

@@ -96,17 +96,6 @@ TEST_F(CompressedStreamTest, DetectXzMagic) {
     EXPECT_EQ(format, CompressionFormat::kXz);
 }
 
-TEST_F(CompressedStreamTest, DetectFromExtension) {
-    EXPECT_EQ(detectCompressionFormatFromExtension("file.gz"), CompressionFormat::kGzip);
-    EXPECT_EQ(detectCompressionFormatFromExtension("file.GZ"), CompressionFormat::kGzip);
-    EXPECT_EQ(detectCompressionFormatFromExtension("file.bz2"), CompressionFormat::kBzip2);
-    EXPECT_EQ(detectCompressionFormatFromExtension("file.BZ2"), CompressionFormat::kBzip2);
-    EXPECT_EQ(detectCompressionFormatFromExtension("file.xz"), CompressionFormat::kXz);
-    EXPECT_EQ(detectCompressionFormatFromExtension("file.XZ"), CompressionFormat::kXz);
-    EXPECT_EQ(detectCompressionFormatFromExtension("file.fastq"), CompressionFormat::kNone);
-    EXPECT_EQ(detectCompressionFormatFromExtension("file.txt"), CompressionFormat::kNone);
-}
-
 TEST_F(CompressedStreamTest, FormatName) {
     EXPECT_EQ(compressionFormatName(CompressionFormat::kGzip), "gzip");
     EXPECT_EQ(compressionFormatName(CompressionFormat::kBzip2), "bzip2");
@@ -266,36 +255,6 @@ TEST_F(GzipStreamBufTest, DecompressGzipStream) {
     EXPECT_EQ(buffer.str(), testData);
 }
 
-TEST_F(GzipStreamBufTest, MoveSemantics) {
-    auto compressedPath = tempDir_ / "test.gz";
-    std::string testData(512, 'A');
-
-    {
-        auto plainPath = tempDir_ / "test_plain.txt";
-        {
-            std::ofstream file(plainPath);
-            file << testData;
-        }
-        std::string cmd = "gzip -c " + plainPath.string() + " > " + compressedPath.string();
-        ASSERT_EQ(system(cmd.c_str()), 0);
-    }
-
-    std::ifstream compressedFile(compressedPath, std::ios::binary);
-    GzipStreamBuf streamBuf1(compressedFile);
-
-    // Move construct
-    GzipStreamBuf streamBuf2(std::move(streamBuf1));
-
-    // Move assign
-    GzipStreamBuf streamBuf3;
-    streamBuf3 = std::move(streamBuf2);
-
-    std::istream stream(&streamBuf3);
-    std::stringstream buffer;
-    buffer << stream.rdbuf();
-    EXPECT_EQ(buffer.str(), testData);
-}
-
 TEST_F(GzipStreamBufTest, UnderlyingFailureSurfacesInsteadOfSilentEof) {
     // A source stream that dies mid-stream must surface as an error, not as
     // a clean EOF that silently truncates the decompressed payload.
@@ -338,32 +297,6 @@ TEST_F(GzipStreamBufTest, UnderlyingFailureSurfacesInsteadOfSilentEof) {
     EXPECT_TRUE(stream.bad());
     EXPECT_LT(decoded.size(), testData.size());
     EXPECT_EQ(testData.compare(0, decoded.size(), decoded), 0);
-}
-
-TEST_F(GzipStreamBufTest, MoveAssignmentPreservesBufferedOutput) {
-    const auto compressedPath = tempDir_ / "buffered.gz";
-    const std::string testData(200'000, 'B');
-    const auto plainPath = tempDir_ / "buffered.txt";
-    {
-        std::ofstream output(plainPath, std::ios::binary);
-        output << testData;
-    }
-    const auto command = "gzip -c " + plainPath.string() + " > " + compressedPath.string();
-    ASSERT_EQ(system(command.c_str()), 0);
-
-    std::ifstream compressedFile(compressedPath, std::ios::binary);
-    GzipStreamBuf source(compressedFile);
-    std::istream first(&source);
-    std::string prefix(17, '\0');
-    first.read(prefix.data(), static_cast<std::streamsize>(prefix.size()));
-    ASSERT_EQ(prefix, testData.substr(0, prefix.size()));
-
-    GzipStreamBuf destination;
-    destination = std::move(source);
-    std::istream remainder(&destination);
-    std::stringstream buffer;
-    buffer << remainder.rdbuf();
-    EXPECT_EQ(prefix + buffer.str(), testData);
 }
 
 // =============================================================================

@@ -43,14 +43,6 @@ public:
 
     [[nodiscard]] auto readRecord() -> Result<std::optional<ReadRecord>>;
 
-    [[nodiscard]] auto lineNumber() const noexcept -> std::uint64_t {
-        return lineNumber_;
-    }
-
-    [[nodiscard]] auto recordNumber() const noexcept -> std::uint64_t {
-        return recordNumber_;
-    }
-
     /// Raw bytes consumed so far, including line delimiters (and any `\r`
     /// later trimmed). Exact for plain uncompressed streams -- use it to
     /// resume parsing from the same byte offset. For gzip streams it counts
@@ -75,7 +67,6 @@ private:
     std::istream& stream_;
     std::size_t maxLineBytes_;
     std::uint64_t lineNumber_ = 0;
-    std::uint64_t recordNumber_ = 0;
     std::uint64_t bytesConsumed_ = 0;
     bool eof_ = false;
     bool streamError_ = false;

@@ -76,29 +76,6 @@ CompressionFormat detectCompressionFormat(std::span<const std::uint8_t> data) {
     return CompressionFormat::kNone;
 }
 
-CompressionFormat detectCompressionFormatFromExtension(const std::filesystem::path& path) {
-    auto ext = path.extension().string();
-
-    // Convert to lowercase
-    std::transform(
-        ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return std::tolower(c); });
-
-    if (ext == ".gz" || ext == ".gzip") {
-        return CompressionFormat::kGzip;
-    }
-    if (ext == ".bz2" || ext == ".bzip2") {
-        return CompressionFormat::kBzip2;
-    }
-    if (ext == ".xz" || ext == ".lzma") {
-        return CompressionFormat::kXz;
-    }
-    if (ext == ".zst" || ext == ".zstd") {
-        return CompressionFormat::kZstd;
-    }
-
-    return CompressionFormat::kNone;
-}
-
 std::string_view compressionFormatName(CompressionFormat format) {
     switch (format) {
         case CompressionFormat::kGzip:
@@ -111,7 +88,6 @@ std::string_view compressionFormatName(CompressionFormat format) {
             return "zstd";
         case CompressionFormat::kNone:
             return "none";
-        case CompressionFormat::kUnknown:
         default:
             return "unknown";
     }
@@ -141,42 +117,6 @@ GzipStreamBuf::GzipStreamBuf(std::istream& source, std::size_t bufferSize)
 
 GzipStreamBuf::~GzipStreamBuf() {
     cleanupZlib();
-}
-
-GzipStreamBuf::GzipStreamBuf(GzipStreamBuf&& other) noexcept
-    : source_(other.source_),
-      inputBuffer_(std::move(other.inputBuffer_)),
-      outputBuffer_(std::move(other.outputBuffer_)),
-      zlibStream_(other.zlibStream_),
-      initialized_(other.initialized_),
-      streamEnd_(other.streamEnd_) {
-    setg(other.eback(), other.gptr(), other.egptr());
-    other.setg(nullptr, nullptr, nullptr);
-    other.source_ = nullptr;
-    other.zlibStream_ = nullptr;
-    other.initialized_ = false;
-    other.streamEnd_ = false;
-}
-
-GzipStreamBuf& GzipStreamBuf::operator=(GzipStreamBuf&& other) noexcept {
-    if (this != &other) {
-        cleanupZlib();
-
-        source_ = other.source_;
-        inputBuffer_ = std::move(other.inputBuffer_);
-        outputBuffer_ = std::move(other.outputBuffer_);
-        zlibStream_ = other.zlibStream_;
-        initialized_ = other.initialized_;
-        streamEnd_ = other.streamEnd_;
-        setg(other.eback(), other.gptr(), other.egptr());
-        other.setg(nullptr, nullptr, nullptr);
-
-        other.source_ = nullptr;
-        other.zlibStream_ = nullptr;
-        other.initialized_ = false;
-        other.streamEnd_ = false;
-    }
-    return *this;
 }
 
 void GzipStreamBuf::initZlib() {
@@ -324,13 +264,6 @@ CompressedInputStream::CompressedInputStream(const std::filesystem::path& path)
     fileStream_->seekg(0, std::ios::beg);
 
     format_ = detectCompressionFormat({magic.data(), bytesRead});
-
-    // Fallback to extension-based detection. A 0-byte file is genuinely empty,
-    // not a truncated gzip member -- treating "empty.gz" as gzip would surface a
-    // confusing "truncated gzip" error on what is really an empty input.
-    if (format_ == CompressionFormat::kNone && bytesRead > 0 && bytesRead < 2) {
-        format_ = detectCompressionFormatFromExtension(path);
-    }
 
     setup();
 }
