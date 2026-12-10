@@ -193,24 +193,19 @@ writer 生命周期，也不引入 DAG 或调度器。handler 返回 `Result<T>`
 `fqc::commands` 中实现，复用 v2 的 ID/2-bit 逻辑流与 fqzcomp 质量块；它不进入 fast
 流水线，默认 CLI 与 `fqc-sequential/v2` 不变。
 
-`fqc-max-ref/v1`（开发工具 `tools/ref_archive`）是 Phase 2 参考原型：FASTQ + external
+`fqc-max-ref/v1`（开发工具 `tools/ref_archive`）是参考原型：FASTQ + external
 reference + PAF sidecar → contig/offset/orientation/mismatch/CIGAR 编码 + literal 回退；
-质量流 fqzcomp/zstd 自适应；解压只需同一参考。Phase 2.2 支持 PAF `M/=/X/I/D` 与左右
-clip，纯 M 仍用旧布局；它在合成 5 Mb/3× 数据上 R1/R2 为 792,217/796,633 B
-（21.993×/21.871× raw），但参考不计入、质量恒定、不支持 `S/H/N/P`。真实
-`SRR14724532` R1 头部 298,974 reads + 完整 hg38 上，归档 **4,547,935 B（21.974× raw）**，
-mapped 296,343、literal 2,631；quality/alignment/ID 为 2,181,008/2,352,120/3,701 B，
-`verify` + `cmp` 通过。paired 扩展把 R1/R2 锁步写入同一 block，并在同 contig 时把
-R2 的 `targetStart` 编码为相对 R1 的 zigzag delta；R1/R2 各 298,974 reads 上，两个
-单端归档之和 9,678,812 B（20.650× raw）降到 **8,825,785 B（22.646× raw）**，alignment
-流 −17.10%，`mate_deltas=277,453/298,974`（92.80%）。Phase 2.1 在同一 block header 的
-`idCodec` 字段增加 front coding：每块在 raw 与 front-coded ID 逻辑流各自 zstd19 后取
-较小者；真实 WGS/NovaSeq 头部 ID 探针约 −99%，随机 wgsim ID 自动回退 raw。见
-[真实 WGS paired 基线](docs/max-ratio-baselines/2026-11-15-real-wgs-paired.md)、
-[真实 WGS 基线](docs/max-ratio-baselines/2026-11-15-real-wgs-srr14724532.md)、
-[Phase 2.2 基线](docs/max-ratio-baselines/2026-11-15-ref-cigar.md)、
-[Phase 2 基线](docs/max-ratio-baselines/2026-11-15-ref-container.md) 与
-[ID codec 基线](docs/max-ratio-baselines/2026-11-15-id-codec.md)。
+质量流 fqzcomp/zstd 自适应；解压只需同一份参考，不需要 PAF。CIGAR 支持 PAF
+`M/=/X/I/D` 与左右 clip（纯 M 用旧布局）；`S/H/N/P`、长读 spliced alignment 与
+BAM/CRAM sidecar 未实现。paired 模式把 R1/R2 锁步写入同一 block，双方 mapped 且
+同 contig 时把 R2 的 `targetStart` 编码为相对 R1 的 zigzag delta。block header 的
+`idCodec` 字段做自适应 front coding：每块在 raw 与 front-coded ID 逻辑流各自
+zstd19 后取较小者，随机 ID 自动回退 raw。
+
+实测数字与口径边界（参考/PAF 不计入、头部小切片等）的唯一事实源是
+[docs/max-ratio-baselines/](docs/max-ratio-baselines/) 各基线与
+[一页纸总结](docs/max-ratio-one-pager.md)；逐字节格式契约见其中链接的 openspec
+design 文档。本节只描述机制，不复制数字。
 
 ## 模块
 

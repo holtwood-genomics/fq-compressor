@@ -140,32 +140,15 @@ FASTQ 记录的信息字段——ID、序列、质量值——按**列式分离*
 的取舍是**流式、内存有界、快速可校验**，压缩比让位于工程可用性。调研全景见
 [docs/fastq-compression-survey.md](docs/fastq-compression-survey.md)。
 
-当前实现是 fast 流式模式；若目标是最高压缩比，需要换算法结构（参考映射或全局伪基因组 +
-质量上下文编码），设计见 [docs/max-ratio-design.md](docs/max-ratio-design.md)，Phase 0
-测量底座提案见
-[openspec/changes/archive/2026-11-14-max-ratio-phase0-benchmark](openspec/changes/archive/2026-11-14-max-ratio-phase0-benchmark/proposal.md)。
-Phase 0 探针/数据集 manifest、Phase 1 质量 codec 探针与 Phase 1 实验容器
-`fqc-max/v1` 已实现：fqzcomp 在本地 HiSeq 全质量比 zstd19 小 17.7%，在 NovaSeq
-RNA-Seq 分箱质量头部小 22.9%，在 WGS 分箱质量头部小 23.2%。实验容器
-`max-compress` / `max-decompress` / `max-verify` 在三个样本上分别得到
-5.087× / 8.165× / 7.790× raw，相对当前 v2 归档 −21.36%～−24.87%，且
-`max-verify` 与解压后 `cmp` 均通过。Phase 2 另有开发工具 `fqc_ref_archive`
-（`fqc-max-ref/v1`）：PAF sidecar + external reference + fqzcomp，Phase 2.2 支持
-PAF `M/=/X/I/D` 与左右 clip，在 5 Mb 合成参考 / 3× 双端 150 bp 上 R1/R2 为
-792,217 / 796,633 B，约 21.993× / 21.871× raw，`verify` 与 `cmp` 通过；该数字是
-机制验证，不是人类 30× WGS 结论。Phase 2.1 的自适应 ID front coding 在真实
-WGS/NovaSeq 头部 ID 探针上约 −99%，随机 wgsim ID 自动回退 raw；人工结构化 ID + CIGAR
-合成 R1 为 296,082 B（59.781× raw），同样是机制验证。进一步用真实 `SRR14724532`
-R1 头部 298,974 reads + 完整 hg38 参考重测：归档 **4,547,935 B（21.974× raw）**，
-mapped 296,343/298,974，quality/alignment/ID 三路为 2,181,008/2,352,120/3,701 B；
-`verify` 与 `cmp` 通过，重复压缩 SHA 一致。paired 扩展进一步把 R1/R2 放进同一
-容器，并用 R2 相对 R1 的坐标 delta：R1/R2 各 298,974 reads 上，两个单端归档之和
-9,678,812 B（20.650×）降到 **8,825,785 B（22.646×）**，节省 8.813%；alignment 流
-−17.10%，`mate_deltas=277,453/298,974`（92.80%）。参考/PAF 不计入，仍是头部小切片，
-不是完整 30× WGS。但 `--max-ratio` 顶层开关、内置 mapper/BAM、S/H/N/P/长读 spliced
-alignment、跨 mate 质量/ID 联合模型、伪基因组（Phase 3）与最终逐字节格式**仍未实现**；
-`max-compress` 与 `fqc_ref_archive` 是显式实验入口，默认 CLI 与 `fqc-sequential/v2`
-不变。
+当前实现是 fast 流式模式；若目标是最高压缩比，需要换算法结构（参考映射 + 质量
+上下文编码）。这条实验路线已实现为独立格式族 `fqc-max/v1` 与 `fqc-max-ref/v1`
+（external reference + PAF + fqzcomp 质量流 + paired 坐标 delta），在真实 WGS 头部
+小切片 + 完整 hg38 上完成机制验证；头条数字、口径边界（参考/PAF 不计入等）与逐阶段
+证据见 [一页纸总结](docs/max-ratio-one-pager.md) 与
+[docs/max-ratio-baselines/](docs/max-ratio-baselines/)，设计见
+[docs/max-ratio-design.md](docs/max-ratio-design.md)。`--max-ratio` 顶层开关、内置
+mapper/BAM、伪基因组（Phase 3）与最终逐字节格式仍未实现；`max-compress` 与
+`fqc_ref_archive` 是显式实验入口，默认 CLI 与 `fqc-sequential/v2` 不变。
 
 ## 已知限制
 

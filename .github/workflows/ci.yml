@@ -313,17 +313,11 @@ jobs:
       - name: Install clang-tidy
         run: sudo apt-get install -y -qq clang-tidy-18
 
+      # 静态分析的唯一实现是 scripts/lint.sh（并行、文件集、失败语义都在
+      # 那里维护）；CI 不再内联一套，避免两处实现漂移。lint.sh 的
+      # detect_clang_tidy 固定优先 clang-tidy-18，与上面安装的版本一致。
       - name: Run clang-tidy on production sources
-        run: |
-          set -euo pipefail
-          # 只对 src/ 下的生产源做静态分析（tests 排除，HeaderFilterRegex
-          # 已限定 src|include）。.clang-tidy 设 WarningsAsErrors='*'，
-          # 任一告警即失败（门禁语义）。
-          # 每核一个 clang-tidy 进程并行分析；任一文件失败时 xargs 以 123
-          # 退出，整体保持失败。并行输出按行交错，但每条告警自带文件路径，
-          # 定位不受影响。
-          find src -name '*.cpp' | sort | xargs -P "$(nproc)" -n 1 \
-            sh -c 'exec clang-tidy-18 -p build/clang-debug "$1"' _
+        run: ./scripts/lint.sh lint clang-debug
 
   notes:
     needs: changes

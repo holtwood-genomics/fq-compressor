@@ -25,12 +25,12 @@ find_all_sources() {
 }
 
 # 查找生产 translation units（项目头文件通过 header filter 检查）。
-# tools/quality_probe 依赖外部 htscodecs 源码树，不在 CMake compile_commands 中；
-# 它由 tools/quality_probe/build.sh 单独构建，不参与 clang-tidy，避免把实验工具
-# 的外部依赖伪装成生产 target。格式检查仍覆盖该文件。
+# 只扫 src/：tools/ 是开发期实验工具（不安装、不进发布产物），实验代码按
+# 演进速度重写，不以生产门禁约束；CI 的 clang-tidy 门禁同样只覆盖 src/。
+# 格式检查（find_all_sources）仍覆盖 tools/。
 find_lint_sources() {
-    find "$PROJECT_DIR/src" "$PROJECT_DIR/tools" -name "*.cpp" \
-        -not -path "*/build/*" -not -path "*/tools/quality_probe/*" 2>/dev/null || true
+    find "$PROJECT_DIR/src" -name "*.cpp" \
+        -not -path "*/build/*" 2>/dev/null || true
 }
 
 # 检测 clang-format 版本
@@ -109,21 +109,31 @@ case $ACTION in
             exit 1
         fi
         mapfile -t sources < <(find_lint_sources)
-        if [ ${#sources[@]} -gt 0 ]; then
-            "$CLANG_TIDY" \
-                -p "$BUILD_DIR" \
-                --quiet \
-                --header-filter="^${PROJECT_DIR}/(include|src)/" \
-                --exclude-header-filter='(^|/)(build|\.conan2|vcpkg_installed)/' \
-                --system-headers=false \
-                "${sources[@]}" \
-                2>&1 | sed -E \
-                    -e '/^[0-9]+ warnings generated\.$/d' \
-                    -e '/^Suppressed [0-9]+ warnings/d'
-            echo "Lint check passed."
-        else
+        if [ ${#sources[@]} -eq 0 ]; then
             echo "No source files found."
+            exit 0
         fi
+        # 每核一个 clang-tidy 进程并行分析（串行全量在 CI 上多花数倍时间）；
+        # 检查集/头文件过滤/系统头开关的唯一事实源是 .clang-tidy 配置，
+        # 告警即错误由其中的 WarningsAsErrors='*' 保证。任一文件失败时
+        # xargs 以 123 退出，整体保持失败（门禁语义）。输出按文件收集后
+        # 打印，告警自带文件路径，定位不受并行影响。
+        export FQC_CT_BIN="$CLANG_TIDY" FQC_CT_BUILD="$BUILD_DIR"
+        rc=0
+        printf '%s\0' "${sources[@]}" | xargs -0 -P "$(nproc 2>/dev/null || echo 4)" -n 1 sh -c '
+            out=$("$FQC_CT_BIN" -p "$FQC_CT_BUILD" --quiet "$1" 2>&1)
+            ec=$?
+            printf "%s\n" "$out" | sed -E \
+                -e "/^[0-9]+ warnings generated\.$/d" \
+                -e "/^Suppressed [0-9]+ warnings/d" \
+                -e "/^$/d"
+            exit "$ec"
+        ' _ || rc=$?
+        if [ "$rc" -ne 0 ]; then
+            echo "Error: clang-tidy 报告告警/错误（.clang-tidy 设 WarningsAsErrors='*'）" >&2
+            exit 1
+        fi
+        echo "Lint check passed."
         ;;
     all)
         "$0" format-check "$PRESET"

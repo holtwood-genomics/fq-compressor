@@ -223,34 +223,29 @@ Footer 的滚动校验和把每帧的 8 字节校验和依次喂入全局 XXH64�
   [tools/quality_probe/README.md](tools/quality_probe/README.md) 与
   [质量 codec 基线](docs/max-ratio-baselines/2026-11-15-quality-codecs.md)；
 - `fqc-max/v1` 实验容器与 `max-compress`/`max-decompress`/`max-verify`：复用 v2
-  逻辑流，质量流 fqzcomp 分块自适应，独立 magic/校验和；实测 HiSeq 5.087× raw、
-  NovaSeq 头部 8.165× raw、WGS 头部 7.790× raw，`max-verify` 与 `cmp` 通过。见
+  逻辑流，质量流 fqzcomp 分块自适应，独立 magic/校验和。实测数字见
   [实验容器基线](docs/max-ratio-baselines/2026-11-15-max-container.md) 与
   [格式契约](openspec/changes/archive/2026-11-15-max-ratio-phase1-container/design.md)。
-- `fqc_ref_archive` + `fqc-max-ref/v1`：外部参考 + PAF 位置/方向/mismatch +
-  fqzcomp 质量流；Phase 2.2 支持 PAF `M/=/X/I/D` 与左右 clip。合成 5 Mb 参考 /
-  3× 双端 150 bp 上 R1/R2 为 792,217 / 796,633 B（21.993× / 21.871× raw），
-  mapped 49,998/50,000、literal 2/0、clipped 51/44、indel 753/745；`verify`/`cmp`
-  通过。参考不计入、恒定 Q23、不支持 `S/H/N/P`，是 Phase 2 机制验证，不是人类 30×
-  WGS 结论。真实 `SRR14724532` R1 头部 298,974 reads + 完整 hg38 参考上，归档
-  **4,547,935 B（21.974× raw）**，mapped 296,343、literal 2,631，quality/alignment/
-  ID 三路为 2,181,008/2,352,120/3,701 B；`verify` + `cmp` 通过，重复压缩 SHA 一致。
-  paired 扩展在 R1/R2 各 298,974 reads 上，把两个单端归档之和 9,678,812 B
-  （20.650× raw）降到 **8,825,785 B（22.646× raw）**，alignment 流 −17.10%，
-  quality 流几乎中性（+0.046%），`mate_deltas=277,453/298,974`（92.80%）。
-  格式上，全局头 flags bit0 表示 paired；block 内按 `R1, R2, R1, R2...` 交错；
-  per-read flags bit4 只允许第二条 mate，在双方 mapped 且同 contig 时存相对 R1 的
-  zigzag `targetStart` delta，否则保留 contig id 与绝对坐标。解压仍只需要同一份
-  external reference，不需要 PAF。Phase 2.1 的自适应 ID front coding
-  （`idCodec=2`）在真实 WGS/NovaSeq 头部 ID 探针上约 −99%，随机 wgsim ID 自动回退
-  raw；人工结构化 ID + CIGAR 合成 R1 为 296,082 B（59.781× raw）。见
+- `fqc_ref_archive` + `fqc-max-ref/v1`：外部参考 + PAF，把 read 表示为
+  contig/offset/orientation + mismatch/CIGAR 编辑脚本，无法表示的 read 回退
+  literal；质量流 fqzcomp/zstd 自适应，解压只需同一份参考、不需要 PAF。CIGAR
+  支持 PAF `M/=/X/I/D` 与左右 clip（纯 M 用旧布局），`S/H/N/P` 未实现。paired
+  模式把 R1/R2 锁步写入同一 block：全局头 flags bit0 表示 paired，block 内按
+  `R1, R2, ...` 交错；双方 mapped 且同 contig 时 R2 存相对 R1 的 zigzag
+  `targetStart` delta，否则保留 contig id 与绝对坐标。ID 流做自适应 front coding
+  （`idCodec=2`）：每块在 raw 与 front-coded 各自 zstd19 后取较小者，随机 ID
+  自动回退 raw。逐字节格式契约见
+  [Phase 2 契约](openspec/changes/archive/2026-11-15-max-ratio-phase2-ref/design.md)、
+  [Phase 2.2 契约](openspec/changes/archive/2026-11-15-max-ratio-phase2-cigar/design.md) 与
+  [Phase 2.3 契约](openspec/changes/archive/2026-11-15-max-ratio-paired-end/design.md)；
+  实测数字的唯一事实源是
+  [docs/max-ratio-baselines/](docs/max-ratio-baselines/) 各篇与
+  [一页纸总结](docs/max-ratio-one-pager.md)，包括
   [真实 WGS paired 基线](docs/max-ratio-baselines/2026-11-15-real-wgs-paired.md)、
   [真实 WGS 基线](docs/max-ratio-baselines/2026-11-15-real-wgs-srr14724532.md)、
   [Phase 2.2 基线](docs/max-ratio-baselines/2026-11-15-ref-cigar.md)、
-  [Phase 2 基线](docs/max-ratio-baselines/2026-11-15-ref-container.md)、
-  [ID codec 基线](docs/max-ratio-baselines/2026-11-15-id-codec.md)、
-  [Phase 2.2 契约](openspec/changes/archive/2026-11-15-max-ratio-phase2-cigar/design.md)、
-  [Phase 2.3 paired 契约](openspec/changes/archive/2026-11-15-max-ratio-paired-end/design.md)。
+  [Phase 2 基线](docs/max-ratio-baselines/2026-11-15-ref-container.md) 与
+  [ID codec 基线](docs/max-ratio-baselines/2026-11-15-id-codec.md)。
 
 Phase 0 提案见
 [openspec/changes/archive/2026-11-14-max-ratio-phase0-benchmark](openspec/changes/archive/2026-11-14-max-ratio-phase0-benchmark/proposal.md)，
