@@ -318,9 +318,6 @@ private:
     input.read(reinterpret_cast<char*>(magic.data()), static_cast<std::streamsize>(magic.size()));
     const auto bytesRead = static_cast<std::size_t>(input.gcount());
     auto format = io::detectCompressionFormat({magic.data(), bytesRead});
-    if (format == io::CompressionFormat::kNone && bytesRead > 0 && bytesRead < 2) {
-        format = io::detectCompressionFormatFromExtension(path);
-    }
     return std::string(io::compressionFormatName(format));
 }
 

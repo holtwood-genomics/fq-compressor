@@ -17,7 +17,8 @@ cd fq-compressor
 ./scripts/build.sh clang-release
 ```
 
-本地 preset：`clang-release` / `clang-debug` / `clang-asan` / `clang-tsan`。
+本地 preset：`clang-release` / `clang-debug` / `clang-asan` / `clang-tsan` /
+`clang-fuzz` / `clang-coverage` / `clang-release-portable`（发布产物，见下文专节）。
 
 ```bash
 ./scripts/test.sh clang-debug      # 运行全部测试

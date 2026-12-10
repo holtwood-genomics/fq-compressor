@@ -94,10 +94,6 @@ struct ReadRecord {
         return !id.empty() && !sequence.empty() && sequence.size() == quality.size();
     }
 
-    [[nodiscard]] auto length() const noexcept -> std::size_t {
-        return sequence.size();
-    }
-
     void clear() noexcept {
         id.clear();
         comment.clear();

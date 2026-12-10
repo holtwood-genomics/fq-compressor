@@ -2,17 +2,40 @@
 
 ## [未发布]
 
-### 构建
+### 删除
 
-- **preflight whitespace/conflict-marker 检查覆盖 untracked 文件**：`git diff --check HEAD`
-  只看已跟踪变更，新增但未暂存文件中的行尾空白与冲突标记曾在本地预检漏检；现用
-  `git diff --no-index --check` 对 untracked 文件逐项对照空文件检查。
+- **KISS 审计清理无消费方死代码**（净删 175 行）：`GzipStreamBuf` 的 move 语义
+  （生产无任何 move 路径，改为显式 immobile，move-loss postmortem 的 bug 类在
+  编译期不再可能复现）；扩展名压缩格式探测及 1 字节文件回退分支（仅影响病态
+  输入的报错分类）；`CompressionFormat::kUnknown` 死枚举值；`FastqParser` 的
+  `lineNumber()`/`recordNumber()` 访问器、`ReadRecord::length()` 等零消费方表面；
+  `main.cpp` 与 `format/max_ratio.h` 双份事实源的 max 默认值常量改为单源。
+  决策与保留项论证见 `.agents/notes/implemented/simplification/2026-12-10-kiss-audit-dead-code.md`。
 
 ### 文档
 
+- **README 文档索引表压缩**：max-ratio 实验簇的 18 行逐 Phase 深链收敛为 4 行
+  （设计、一页纸、baselines 目录、开发工具）；逐 Phase 实测与契约经
+  baselines 各篇内联链接传递可达，不再在前门索引重复展开。
+- **max-ratio 实验数字单源化**：README/ARCHITECTURE/ALGORITHM 三个根文档中的
+  测量数字（归档字节数、压缩比、mate delta 计数等，五处不同子集重复）全部归位
+  `docs/max-ratio-baselines/` 与一页纸总结，根文档只保留机制描述与状态边界；
+  延续 `2026-09-27-doc-single-source-pass` 确立的规则。`docs/building.md` 本地
+  preset 列表补全。决策见 `.agents/notes/implemented/simplification/2026-12-10-max-ratio-numbers-single-source.md`。
 - README 的 fully static 发布口径改为“从 v0.2.2 起”的现在时表述；`docs/building.md`
   的 portable Release Conan 命令改为按本机 clang major 动态填 `compiler.version`，
   避免非 clang-18 用户照抄后生成错误 ABI 的依赖缓存。
+
+### 构建
+
+- **clang-tidy 门禁单源化**：CI `clang-tidy` job 删除内联实现，改调
+  `./scripts/lint.sh lint`（文件集、并行、失败语义一份实现）；`lint.sh` 扫描
+  范围收敛为 src/ 生产源（tools/ 实验工具从未通过门禁、不以生产标准约束，
+  格式检查仍覆盖），并改为每核一进程并行分析。决策见
+  `.agents/notes/implemented/process/2026-12-10-clang-tidy-gate-single-source.md`。
+- **preflight whitespace/conflict-marker 检查覆盖 untracked 文件**：`git diff --check HEAD`
+  只看已跟踪变更，新增但未暂存文件中的行尾空白与冲突标记曾在本地预检漏检；现用
+  `git diff --no-index --check` 对 untracked 文件逐项对照空文件检查。
 
 ## [0.2.2] - 2026-12-09
 

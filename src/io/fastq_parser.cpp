@@ -77,7 +77,6 @@ auto FastqParser::readRecord() -> Result<std::optional<ReadRecord>> {
         return std::unexpected(formatError("quality length does not match sequence length"));
     }
 
-    ++recordNumber_;
     return std::optional<ReadRecord>(std::move(record));
 }
 

@@ -6,6 +6,7 @@
 #include "fqc/commands/max_ratio_engine.h"
 #include "fqc/common/error.h"
 #include "fqc/format/archive.h"
+#include "fqc/format/max_ratio.h"
 #include "fqc/log.h"
 
 #include <cstddef>
@@ -26,8 +27,6 @@ namespace {
 #endif
 
 constexpr std::uint64_t kBytesPerMiB = 1024ULL * 1024ULL;
-constexpr std::uint64_t kMaxCompressDefaultBlockBases = 4'000'000;
-constexpr int kMaxCompressDefaultZstdLevel = 19;
 
 struct GlobalOptions {
     std::uint64_t memoryLimitMiB = std::uint64_t{16} * 1024;
@@ -61,9 +60,9 @@ struct MaxCompressOptions {
     std::string input;
     std::string output;
     std::string profile = "auto";
-    std::uint64_t blockBases = kMaxCompressDefaultBlockBases;
+    std::uint64_t blockBases = fqc::format::kMaxDefaultBlockBases;
     std::uint64_t maxBlockMiB = 128;
-    int zstdLevel = kMaxCompressDefaultZstdLevel;
+    int zstdLevel = fqc::format::kMaxDefaultZstdLevel;
     bool force = false;
 };
 
@@ -230,7 +229,7 @@ auto run(int argc, char* argv[]) -> int {
         ->check(CLI::IsMember({"auto", "illumina", "ont", "pacbio-hifi", "pacbio-clr"}));
     maxCompressCommand
         ->add_option("--block-bases", maxCompress.blockBases, "Target bases per quality block")
-        ->default_val(kMaxCompressDefaultBlockBases)
+        ->default_val(fqc::format::kMaxDefaultBlockBases)
         ->check(CLI::PositiveNumber);
     maxCompressCommand
         ->add_option("--max-block-mib", maxCompress.maxBlockMiB, "Maximum raw block size in MiB")
@@ -238,7 +237,7 @@ auto run(int argc, char* argv[]) -> int {
         ->check(CLI::PositiveNumber);
     maxCompressCommand
         ->add_option("--zstd-level", maxCompress.zstdLevel, "zstd level for ID/sequence streams")
-        ->default_val(kMaxCompressDefaultZstdLevel)
+        ->default_val(fqc::format::kMaxDefaultZstdLevel)
         ->check(CLI::Range(1, fqc::format::kMaxZstdLevel));
     maxCompressCommand->add_flag("-f,--force", maxCompress.force, "Overwrite an existing output");
 

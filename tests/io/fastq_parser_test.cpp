@@ -121,19 +121,6 @@ TEST(FastqParserTest, SkipsLeadingEmptyLines) {
     EXPECT_EQ((**result).id, "read1");
 }
 
-TEST(FastqParserTest, TracksLineAndRecordNumbers) {
-    std::istringstream input("@r1\nACGT\n+\nIIII\n@r2\nTGCA\n+\nJJJJ\n");
-    FastqParser parser(input);
-
-    auto first = parser.readRecord();
-    ASSERT_TRUE(first.has_value());
-    EXPECT_EQ(parser.recordNumber(), 1U);
-
-    auto second = parser.readRecord();
-    ASSERT_TRUE(second.has_value());
-    EXPECT_EQ(parser.recordNumber(), 2U);
-}
-
 TEST(FastqParserTest, ReportsIOErrorWhenUnderlyingStreamFails) {
     // A streambuf whose underflow throws, mimicking GzipStreamBuf on corrupt gzip input.
     // iostream catches the exception and sets badbit; the parser must surface this as an
