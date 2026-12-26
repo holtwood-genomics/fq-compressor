@@ -18,6 +18,7 @@
 #include <utility>
 #include <vector>
 
+#include "logical_stream_memory.h"
 #include <xxhash.h>
 #include <zstd.h>
 
@@ -57,14 +58,6 @@ void appendU64(Bytes& output, std::uint64_t value) {
     for (unsigned shift = 0; shift < 64; shift += 8) {
         output.push_back(static_cast<std::uint8_t>(value >> shift));
     }
-}
-
-[[nodiscard]] auto checkedAdd(std::size_t& destination, std::size_t value) noexcept -> bool {
-    if (value > std::numeric_limits<std::size_t>::max() - destination) {
-        return false;
-    }
-    destination += value;
-    return true;
 }
 
 [[nodiscard]] auto writeBytes(std::ostream& output,
@@ -440,11 +433,12 @@ auto MaxArchiveReader::readRawBlock() -> Result<std::optional<RawBlock>> {
     FQC_TRY_ASSIGN(qualityStrategy, cursor.readU8());
     FQC_TRY_ASSIGN(reserved, cursor.readU16());
     FQC_TRY_ASSIGN(headerChecksum, cursor.readU64());
+    FQC_TRY_ASSIGN(trailingReserved, cursor.readU32());
     (void)marker;
-    (void)reserved;
 
     if (headerSize != kBlockHeaderSize || blockId != stats_.blockCount || recordCount == 0 ||
-        qualityCodec > kBlockQualityCodecFqz || qualityStrategy > 3 ||
+        qualityCodec > kBlockQualityCodecFqz || qualityStrategy > 3 || reserved != 0 ||
+        trailingReserved != 0 ||
         XXH64(header.data(), kBlockHeaderSize - kBlockHeaderChecksumTrailerSize, 0) !=
             headerChecksum) {
         return makeError<std::optional<RawBlock>>(ErrorCode::kFormatError,
@@ -458,15 +452,27 @@ auto MaxArchiveReader::readRawBlock() -> Result<std::optional<RawBlock>> {
         }
     }
 
+    const auto rawIds = static_cast<std::size_t>(rawIdsSize);
+    const auto compressedIds = static_cast<std::size_t>(idsSize);
+    const auto rawSequences = static_cast<std::size_t>(rawSequencesSize);
+    const auto compressedSequences = static_cast<std::size_t>(sequencesSize);
+    const auto rawQualities = static_cast<std::size_t>(rawQualitiesSize);
+    const auto compressedQualities = static_cast<std::size_t>(qualitiesSize);
+    const auto logicalPeak = detail::logicalStreamDecodingPeak(rawIds,
+                                                               compressedIds,
+                                                               rawSequences,
+                                                               compressedSequences,
+                                                               rawQualities,
+                                                               compressedQualities,
+                                                               recordCount);
     std::size_t peak = kCodecMemoryReserve;
-    for (const auto size :
-         {rawIdsSize, idsSize, rawSequencesSize, sequencesSize, rawQualitiesSize, qualitiesSize}) {
-        if (!checkedAdd(peak, static_cast<std::size_t>(size))) {
-            return makeError<std::optional<RawBlock>>(ErrorCode::kFormatError,
-                                                      "fqc-max/v1 memory estimate overflow");
-        }
+    if (!logicalPeak || !detail::checkedAddSize(peak, *logicalPeak)) {
+        return makeError<std::optional<RawBlock>>(ErrorCode::kFormatError,
+                                                  "fqc-max/v1 memory estimate overflow");
     }
-    if (!checkedAdd(peak, static_cast<std::size_t>(recordCount) * sizeof(ReadRecord) * 2)) {
+    if (qualityCodec == kBlockQualityCodecFqz && !detail::checkedAddSize(peak, rawQualities)) {
+        // fqz_decompress 先产出一份按记录拼接的 quality 字节，再重建 v2 逻辑
+        // quality 流；这份额外临时副本与 compressed payload 同峰存在。
         return makeError<std::optional<RawBlock>>(ErrorCode::kFormatError,
                                                   "fqc-max/v1 memory estimate overflow");
     }
@@ -476,16 +482,16 @@ auto MaxArchiveReader::readRawBlock() -> Result<std::optional<RawBlock>> {
     }
 
     RawBlock block;
-    block.rawIdsSize = static_cast<std::size_t>(rawIdsSize);
-    block.rawSequencesSize = static_cast<std::size_t>(rawSequencesSize);
-    block.rawQualitiesSize = static_cast<std::size_t>(rawQualitiesSize);
+    block.rawIdsSize = rawIds;
+    block.rawSequencesSize = rawSequences;
+    block.rawQualitiesSize = rawQualities;
     block.recordCount = recordCount;
     block.qualityCodec = qualityCodec;
     block.qualityStrategy = qualityStrategy;
     block.checksum = storedChecksum;
-    block.ids.resize(static_cast<std::size_t>(idsSize));
-    block.sequences.resize(static_cast<std::size_t>(sequencesSize));
-    block.qualities.resize(static_cast<std::size_t>(qualitiesSize));
+    block.ids.resize(compressedIds);
+    block.sequences.resize(compressedSequences);
+    block.qualities.resize(compressedQualities);
     for (const auto payload :
          {std::span(block.ids), std::span(block.sequences), std::span(block.qualities)}) {
         FQC_TRY(readExact(input_, payload));

@@ -122,10 +122,12 @@ struct CompressedFrame {
 
 /// Compress an `EncodedFrame`'s three raw streams with zstd (one
 /// `ZSTD_compress` call per stream): ID/sequence at level 1, quality at
-/// `qualityZstdLevel`. Takes ownership of the input and releases each raw
-/// stream right after compressing it, so the resident peak during the call
-/// stays at raw x3 + one `ZSTD_compressBound` scratch instead of
-/// raw x3 + bound x3. Pure computation -- safe to call on a worker thread.
+/// `qualityZstdLevel`. Takes ownership of the input, releases each raw stream
+/// right after compressing it, then copies highly compressible payloads into
+/// exact-size storage before they can reach the output queue. This keeps the
+/// transient compression scratch bounded without leaking `ZSTD_compressBound`
+/// capacity into reorder/writer residency. Pure computation -- safe to call on
+/// a worker thread.
 ///
 /// The output is deterministic for a fixed zstd build, level and input: same
 /// bytes in, same bytes out. The pipeline relies on this for its

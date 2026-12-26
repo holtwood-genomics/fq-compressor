@@ -2,6 +2,29 @@
 
 ## [未发布]
 
+### 修复
+
+- **FASTQ 有界行扫描收口**：顺序 parser 与并行边界对齐共享固定 64 KiB scratch
+  的分块行扫描器，去掉逐行 64 KiB 清零；超长行先限流再入账/排空，底层流硬错误
+  不再折叠成干净 EOF。详见
+  `.agents/notes/implemented/bug-fix/2026-11-08-bounded-fastq-line-read.md`。
+- **输出路径身份校验**：`./`、符号链接与硬链接别名不再能绕过 input/output 同文件
+  禁令，paired mate 也纳入校验；archive/max-ratio 共用同一 `error_code` 实现。
+  详见 `.agents/notes/implemented/bug-fix/2026-12-26-output-path-identity-validation.md`。
+- **fqc-max/v1 读取端加固**：块头两处 reserved 字段非零即 fail-closed；单块内存
+  估算计入解码后的字符串载荷、packed sequence 4× 展开与 fqzcomp quality 临时副本。
+  详见 `.agents/notes/implemented/bug-fix/2026-12-26-max-reader-memory-and-header-hardening.md`。
+
+### 性能
+
+- **压缩常驻内存下降**：高压缩率 zstd payload 入队前回收 `ZSTD_compressBound`
+  冗余 capacity；profile sample 改为按值移交并逐条 move 消费，不再深拷贝第二份。
+  realistic A/B 中，capacity 修复使 compress maxRSS 下降约 5–9%；在其基础上
+  sample move 于 64 MiB 输入再降约 9–21%（ONT 长读最明显）。压缩比与 round-trip
+  字节完全一致，吞吐差异未超过当前测量噪声。详见
+  `.agents/notes/implemented/simplification/2026-12-26-compressed-stream-capacity-reclaim.md`
+  与 `.agents/notes/implemented/simplification/2026-12-26-profile-sample-move-ownership.md`。
+
 ### 删除
 
 - **KISS 审计清理无消费方死代码**（净删 175 行）：`GzipStreamBuf` 的 move 语义

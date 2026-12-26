@@ -93,7 +93,7 @@ TEST(CompressPipelineTest, InitialRecordsEmittedFirst) {
     ArchiveWriter writer(output, {.profile = DatasetProfile::kIllumina});
     CompressPipeline pipeline(4096);
 
-    auto result = pipeline.run(input, nullptr, initial, writer);
+    auto result = pipeline.run(input, nullptr, std::move(initial), writer);
     ASSERT_TRUE(result.has_value());
     EXPECT_EQ(result->archive.recordCount, 5U);  // 2 initial + 3 streamed
 }
