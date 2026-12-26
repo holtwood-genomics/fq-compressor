@@ -92,7 +92,7 @@ template <typename Input,
                     if (!in.has_value()) {
                         break;
                     }
-                    auto out = handler(*in, local);
+                    auto out = handler(std::move(*in), local);
                     if (!out) {
                         recordGuardedError(errorMutex, firstError, out.error());
                         stopSource.request_stop();

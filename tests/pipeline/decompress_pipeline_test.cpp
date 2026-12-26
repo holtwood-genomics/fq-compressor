@@ -62,6 +62,13 @@ namespace {
 
 }  // namespace
 
+TEST(DecompressPipelineTest, BudgetHelpersNormalizeZeroParallelism) {
+    EXPECT_EQ(DecompressPipeline::inFlightFrameLimit(0), DecompressPipeline::inFlightFrameLimit(1));
+    EXPECT_EQ(DecompressPipeline::maxResidentFrames(0), DecompressPipeline::maxResidentFrames(1));
+    EXPECT_EQ(DecompressPipeline::inFlightFrameLimit(4), 10U);
+    EXPECT_EQ(DecompressPipeline::maxResidentFrames(4), 11U);
+}
+
 TEST(DecompressPipelineTest, BasicRunPreservesOrderAndCounts) {
     const auto records = makeRecords(97);
     const auto archive = makeArchive(records, 8);

@@ -36,6 +36,7 @@ namespace {
 struct InputFrame {
     std::uint64_t frameId{};
     std::vector<ReadRecord> records;
+    std::optional<InFlightPermit> credit;
 };
 
 /// A compressed frame queued from an encoder worker to the writer. Carries
@@ -46,16 +47,24 @@ struct InputFrame {
 struct OrderedFrame {
     std::uint64_t frameId{};
     std::unique_ptr<format::CompressedFrame> frame;
+    std::optional<InFlightPermit> credit;
+};
+
+struct ResidentFrame {
+    std::unique_ptr<format::CompressedFrame> frame;
+    std::optional<InFlightPermit> credit;
 };
 
 }  // namespace
 
 CompressPipeline::CompressPipeline(std::size_t targetFrameBytes,
                                    bool paired,
-                                   std::size_t parallelism)
+                                   std::size_t parallelism,
+                                   std::size_t maxLineBytes)
     : targetFrameBytes_(targetFrameBytes),
       paired_(paired),
-      parallelism_(parallelism == 0 ? 1 : parallelism) {}
+      parallelism_(parallelism == 0 ? 1 : parallelism),
+      maxLineBytes_(maxLineBytes) {}
 
 // 有界管线刻意顺序化各阶段的共享缓冲与停止信号，拆分会破坏其可见性；
 // 复杂度来自阶段交错本身，而非可消除的分支。
@@ -64,11 +73,11 @@ auto CompressPipeline::run(std::istream& primary,
                            std::istream* mate,
                            std::vector<ReadRecord> initialRecords,
                            format::ArchiveWriter& writer) const -> Result<PipelineStats> {
+    // The limiter must outlive both queues: cancellation can leave credited
+    // frames behind, and their permits release while queue storage is destroyed.
+    InFlightLimiter frameLimiter(inFlightFrameLimit(parallelism_));
     MpmcQueue<InputFrame, kDefaultQueueDepth> queue1;
     MpmcQueue<OrderedFrame, kDefaultQueueDepth> queue2;
-    const auto inFlightLimit = MpmcQueue<InputFrame, kDefaultQueueDepth>::kUsableCapacity +
-        MpmcQueue<OrderedFrame, kDefaultQueueDepth>::kUsableCapacity + parallelism_;
-    InFlightLimiter frameLimiter(inFlightLimit);
     // 全流水线唯一的首个错误槽：reader / encoder / writer 都可能并发失败，
     // 所有写入都走同一把错误锁；正常路径不加锁。只保留第一个失败，避免固定
     // 阶段优先级掩盖真正的根因。
@@ -108,10 +117,10 @@ auto CompressPipeline::run(std::istream& primary,
         std::uint64_t parseNs = 0;
         std::uint64_t pushNs = 0;
         runGuarded("compress reader", stopSource, firstError, errorMutex, [&] {
-            io::FastqParser parser(primary);
+            io::FastqParser parser(primary, maxLineBytes_);
             std::optional<io::FastqParser> mateParser;
             if (mate != nullptr) {
-                mateParser.emplace(*mate);
+                mateParser.emplace(*mate, maxLineBytes_);
             }
 
             std::uint64_t frameId = 0;
@@ -120,7 +129,7 @@ auto CompressPipeline::run(std::istream& primary,
             auto pushFrame = [&](std::vector<ReadRecord> closed) -> bool {
                 const auto pushStart = Clock::now();
                 const bool ok = pushWithCredit(
-                    frameLimiter, queue1, InputFrame{frameId++, std::move(closed)}, stopToken);
+                    frameLimiter, queue1, InputFrame{frameId++, std::move(closed), {}}, stopToken);
                 pushNs += nanosSince(pushStart);
                 return ok;
             };
@@ -181,8 +190,7 @@ auto CompressPipeline::run(std::istream& primary,
 
     // N encoder workers: encodeFrame + compressFrame (no writer state).
     // Workers do not close queue2; the main thread closes it after join.
-    auto encodeWorker = [&](const InputFrame& in,
-                            WorkerStageTimings& timings) -> Result<OrderedFrame> {
+    auto encodeWorker = [&](InputFrame in, WorkerStageTimings& timings) -> Result<OrderedFrame> {
         const auto encodeStart = Clock::now();
         auto encoded = format::encodeFrame(in.records, writer.options());
         timings.computeNs += nanosSince(encodeStart);
@@ -196,7 +204,7 @@ auto CompressPipeline::run(std::istream& primary,
         if (!compressed) {
             return std::unexpected(std::move(compressed.error()));
         }
-        return OrderedFrame{in.frameId, std::move(*compressed)};
+        return OrderedFrame{in.frameId, std::move(*compressed), std::move(in.credit)};
     };
     auto encoders = startWorkerStage(parallelism_,
                                      queue1,
@@ -215,7 +223,7 @@ auto CompressPipeline::run(std::istream& primary,
         std::uint64_t popNs = 0;
         std::uint64_t writeNs = 0;
         runGuarded("compress writer", stopSource, firstError, errorMutex, [&] {
-            ReorderBuffer<std::unique_ptr<format::CompressedFrame>> reorder;
+            ReorderBuffer<ResidentFrame> reorder;
             while (!stopToken.stop_requested()) {
                 const auto popStart = Clock::now();
                 auto out = queue2.pop(stopToken);
@@ -223,12 +231,15 @@ auto CompressPipeline::run(std::istream& primary,
                 if (!out.has_value()) {
                     break;
                 }
-                auto ready = reorder.submit(out->frameId, std::move(out->frame));
-                for (auto& frame : ready) {
+                auto ready = reorder.submit(
+                    out->frameId, ResidentFrame{std::move(out->frame), std::move(out->credit)});
+                for (auto& resident : ready) {
+                    // Keep the permit alive across the write; destruction at the
+                    // end of this iteration (or on early return) returns it.
+                    auto credit = std::move(resident.credit);
                     const auto writeStart = Clock::now();
-                    auto result = writer.writeCompressedFrame(std::move(frame));
+                    auto result = writer.writeCompressedFrame(std::move(resident.frame));
                     writeNs += nanosSince(writeStart);
-                    frameLimiter.release();
                     if (!result) {
                         recordGuardedError(errorMutex, firstError, result.error());
                         stopSource.request_stop();

@@ -7,6 +7,7 @@
 #include "fqc/common/error.h"
 #include "fqc/common/types.h"
 #include "fqc/format/archive.h"
+#include "fqc/io/fastq_parser.h"
 #include "fqc/pipeline/pipeline_telemetry.h"
 
 #include <cstddef>
@@ -35,9 +36,23 @@ public:
     static constexpr std::size_t kDefaultQueueDepth = 4;
     static constexpr std::size_t kDefaultEncoderParallelism = 4;
 
+    /// Credits held by the two queues plus one frame per encoder worker.
+    [[nodiscard]] static constexpr auto inFlightFrameLimit(std::size_t parallelism) noexcept
+        -> std::size_t {
+        const auto normalized = parallelism == 0 ? std::size_t{1} : parallelism;
+        return 2 * (kDefaultQueueDepth - 1) + normalized;
+    }
+
+    /// In-flight limiter window plus the reader-local frame awaiting a credit.
+    [[nodiscard]] static constexpr auto maxResidentFrames(std::size_t parallelism) noexcept
+        -> std::size_t {
+        return inFlightFrameLimit(parallelism) + 1;
+    }
+
     explicit CompressPipeline(std::size_t targetFrameBytes,
                               bool paired = false,
-                              std::size_t parallelism = kDefaultEncoderParallelism);
+                              std::size_t parallelism = kDefaultEncoderParallelism,
+                              std::size_t maxLineBytes = io::kDefaultMaxFastqLineBytes);
 
     /// Run the pipeline. `initialRecords` are emitted first (e.g. a profile
     /// sample already consumed by the caller), then records are streamed from
@@ -57,6 +72,7 @@ private:
     std::size_t targetFrameBytes_;
     bool paired_;
     std::size_t parallelism_;
+    std::size_t maxLineBytes_;
 };
 
 }  // namespace fqc::pipeline

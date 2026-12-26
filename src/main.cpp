@@ -9,6 +9,7 @@
 #include "fqc/format/max_ratio.h"
 #include "fqc/log.h"
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -266,7 +267,8 @@ auto run(int argc, char* argv[]) -> int {
     }
 
     try {
-        fqc::log::threshold = global.quiet ? fqc::log::Level::kError : fqc::log::Level::kInfo;
+        fqc::log::threshold.store(global.quiet ? fqc::log::Level::kError : fqc::log::Level::kInfo,
+                                  std::memory_order_relaxed);
         auto memoryLimit = checkedMiB(global.memoryLimitMiB, "--memory-limit");
         if (!memoryLimit) {
             return reportError(memoryLimit);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <cstdio>
 
@@ -9,7 +10,7 @@ namespace fqc::log {
 
 enum class Level : std::uint8_t { kDebug = 0, kInfo, kWarning, kError };
 
-inline Level threshold = Level::kInfo;
+inline std::atomic<Level> threshold{Level::kInfo};
 
 constexpr const char* tag(Level l) {
     switch (l) {
@@ -26,7 +27,7 @@ constexpr const char* tag(Level l) {
 
 template <typename... Args>
 void emit(Level lvl, fmt::format_string<Args...> f, Args&&... args) {
-    if (static_cast<int>(lvl) < static_cast<int>(threshold)) {
+    if (static_cast<int>(lvl) < static_cast<int>(threshold.load(std::memory_order_relaxed))) {
         return;
     }
     fmt::println(stderr, "[{}] {}", tag(lvl), fmt::format(f, std::forward<Args>(args)...));

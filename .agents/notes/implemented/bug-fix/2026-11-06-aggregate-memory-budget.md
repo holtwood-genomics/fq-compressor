@@ -41,18 +41,20 @@ format 层：
   - 帧本地峰值 ≤ `maxFrameBytes`（逐帧预算）；
   - 帧本地峰值 ≤ `memoryLimitBytes - kCodecMemoryReserveBytes`（单帧全局上界）。
 
-command 层按实际流水线形态分摊预算：
+command 层按实际流水线形态分摊预算；拓扑公式归各流水线所有（`inFlightFrameLimit` /
+`maxResidentFrames`），命令层不再复制队列深度：
 
 ```text
-maxBufferedFrames = 2 × (queueDepth - 1) + inFlightWorkers + sourceLocalFrames
-maxFrameBytes = (memoryLimit - 16 MiB - sampleHeldBytes) / maxBufferedFrames
+residentFrames = 对应流水线 maxResidentFrames(workers)
+maxFrameBytes = (memoryLimit - 16 MiB - sampleHeldBytes) / residentFrames
 targetFrameBytes = min(userTarget, maxFrameBytes / 4)
 ```
 
-- `sourceLocalFrames` 在顺序压缩/解压为 1，在并行解析为 parser 数 K；它尚未进入
-  `InFlightLimiter`，必须显式计入。
-- `inFlightWorkers` 取预算窗口，而不是 encoder 数：顺序压缩为 encoder 数（4），
-  并行解析为 `max(K, 4)`，解压为配置的 decoder 数。
+- 顺序压缩/解压的驻留帧预算为 `2 × (queueDepth - 1) + workers + 1`，最后的 1 是尚未
+  入队的 source-local 帧；`inFlightFrameLimit` 不含该本地帧。
+- 并行解析保留默认 encoder 池作为预算一致性下限：`max(6 + K, 6 + 4) + K`。公式迁移
+  与生命周期约束见
+  [InFlightPermit 与流水线驻留帧预算单源化](../architecture/2026-12-26-inflight-permit-and-frame-budget-single-source.md)。
 - 并行解析的实际 limiter 容量是 `6 + K`，每个 parser 还可能持有 1 个等待 credit 的
   帧，所以结构上最多 `6 + 2K` 帧。预算取 `6 + max(K,4) + K`：
   - K>=4 时等于 `6+2K`，与实际容量一致；
@@ -60,7 +62,8 @@ targetFrameBytes = min(userTarget, maxFrameBytes / 4)
     逐字节一致；
   - K=2/3 略保守（多算 2/1 帧），换来 K=1 的帧边界不依赖内存预算。
 - 早期按 `6 + min(K,4) + K` 估算会在 K=8 时漏掉 4 帧；只按 `6+2K` 又会让 K=1
-  与顺序路径的帧预算分叉。`max(K,4)` 是同时满足“安全”和“K=0/1 一致”的最小改动。
+  与顺序路径的帧预算分叉。`max(K,4)` 是同时满足“安全”和“K=0/1 一致”的最小改动；
+  该策略现在由 `ParallelParsePipeline::maxResidentFrames` 单点持有。
 - 目标帧大小取峰值预算的 1/4：`estimate*Peak` 约是 retained FASTQ 字节的 4 倍
   （记录字符串 + 原始流 + Zstd 输出上界 + vector 元数据）。
 
@@ -161,7 +164,9 @@ K=2/3 略保守。新增回归测试
 - **in-flight 窗口的 owner 数不等于 encoder 数。** 并行解析按 parser 预留 credit；
   预算要跟 `InFlightLimiter` 的实际 capacity 走，而不是跟最终 encoder 数走。
 - **预算公式要跟着流水线拓扑走。** 队列深度、worker 数和 source-local 帧数变了，
-  `maxBufferedFrames` 必须同步变；不要留下一个与拓扑无关的 magic divisor。
-- **剩余边界：** 单条记录本身超过预算时，parser 仍会先分配该记录；本轮没有把
+  `inFlightFrameLimit` / `maxResidentFrames` 必须同步变；不要留下一个与拓扑无关的
+  magic divisor，也不要让命令层重新复制公式。
+- **当时剩余边界：** 单条记录本身超过预算时，parser 仍会先分配该记录；本轮没有把
   `maxLineBytes` 与 `--memory-limit` 联动。对正常 FASTQ 和 64 MiB 预算的实测已经守住，
-  但“恶意单行正好等于 64 MiB 行上限”仍需后续处理。
+  但“恶意单行正好等于 64 MiB 行上限”仍需后续处理；现由
+  [单行上限与内存预算联动](2026-12-26-memory-limit-linked-line-cap.md) 补上推导上限。

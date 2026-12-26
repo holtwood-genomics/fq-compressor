@@ -85,13 +85,32 @@ public:
     static constexpr std::size_t kDefaultEncoderParallelism =
         CompressPipeline::kDefaultEncoderParallelism;
 
+    /// Credits held by the two queues plus one frame per parser worker.
+    [[nodiscard]] static constexpr auto inFlightFrameLimit(std::size_t parallelism) noexcept
+        -> std::size_t {
+        const auto normalized = parallelism == 0 ? std::size_t{1} : parallelism;
+        return 2 * (kDefaultQueueDepth - 1) + normalized;
+    }
+
+    /// Conservative aggregate window used by the command-layer memory budget:
+    /// at least the default encoder pool's limiter window (keeps K=0/1 framing
+    /// identical to the sequential path), plus each parser's local frame.
+    [[nodiscard]] static constexpr auto maxResidentFrames(std::size_t parallelism) noexcept
+        -> std::size_t {
+        const auto normalized = parallelism == 0 ? std::size_t{1} : parallelism;
+        const auto actual = inFlightFrameLimit(normalized);
+        const auto parityFloor = inFlightFrameLimit(kDefaultEncoderParallelism);
+        return (actual > parityFloor ? actual : parityFloor) + normalized;
+    }
+
     /// `sampleEndOffset` is the byte offset where parallel parsing starts
     /// (end of the profile sample consumed on the main thread).
     ParallelParsePipeline(std::filesystem::path inputPath,
                           std::uint64_t fileSize,
                           std::size_t targetFrameBytes,
                           std::uint64_t sampleEndOffset,
-                          std::size_t parallelism = kDefaultParallelism);
+                          std::size_t parallelism = kDefaultParallelism,
+                          std::size_t maxLineBytes = io::kDefaultMaxFastqLineBytes);
 
     /// `initialRecords` is the profile sample; it seeds worker 0's frame
     /// accumulator. The vector is taken by value so the caller can move the
@@ -99,7 +118,7 @@ public:
     /// the source vector after initial playback ends. On success, `run`
     /// finalizes the archive before returning, matching CompressPipeline.
     [[nodiscard]] auto run(std::vector<ReadRecord> initialRecords,
-                           format::ArchiveWriter& writer) -> Result<PipelineStats>;
+                           format::ArchiveWriter& writer) const -> Result<PipelineStats>;
 
 private:
     std::filesystem::path inputPath_;
@@ -108,6 +127,7 @@ private:
     std::uint64_t sampleEndOffset_;
     std::size_t parserParallelism_;
     std::size_t encoderParallelism_;
+    std::size_t maxLineBytes_;
 };
 
 }  // namespace fqc::pipeline

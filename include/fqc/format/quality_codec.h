@@ -10,13 +10,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
-#include <vector>
 
 namespace fqc::format {
 
 /// One fqzcomp-compressed quality payload plus the strategy that produced it.
 struct FqzQualityResult {
-    std::vector<std::uint8_t> bytes;
+    ByteBuffer bytes;
     int strategy = 0;
 };
 
@@ -32,7 +31,6 @@ struct FqzQualityResult {
 /// record. @p maxRawBytes bounds the reconstructed stream.
 [[nodiscard]] auto decompressFqzQuality(std::span<const std::uint8_t> payload,
                                         std::uint32_t recordCount,
-                                        std::size_t maxRawBytes)
-    -> Result<std::vector<std::uint8_t>>;
+                                        std::size_t maxRawBytes) -> Result<ByteBuffer>;
 
 }  // namespace fqc::format

@@ -15,7 +15,7 @@ namespace fqc::format {
 
 namespace {
 
-using Bytes = std::vector<std::uint8_t>;
+using Bytes = ByteBuffer;
 
 constexpr std::uint8_t kQualityOffset = 33;
 constexpr std::uint8_t kMaxQualityValue = 93;
@@ -108,10 +108,9 @@ auto compressFqzQuality(std::span<const ReadRecord> records) -> Result<FqzQualit
 
 auto decompressFqzQuality(std::span<const std::uint8_t> payload,
                           std::uint32_t recordCount,
-                          std::size_t maxRawBytes) -> Result<std::vector<std::uint8_t>> {
+                          std::size_t maxRawBytes) -> Result<ByteBuffer> {
     if (recordCount > static_cast<std::uint32_t>(std::numeric_limits<int>::max())) {
-        return makeError<std::vector<std::uint8_t>>(ErrorCode::kFormatError,
-                                                    "fqzcomp record count is too large");
+        return makeError<ByteBuffer>(ErrorCode::kFormatError, "fqzcomp record count is too large");
     }
     std::vector<int> lengths(recordCount);
     std::size_t restoredSize = 0;
@@ -124,8 +123,7 @@ auto decompressFqzQuality(std::span<const std::uint8_t> payload,
                                             lengths.data(),
                                             static_cast<int>(lengths.size())));
     if (!restored) {
-        return makeError<std::vector<std::uint8_t>>(ErrorCode::kFormatError,
-                                                    "fqzcomp payload failed to decode");
+        return makeError<ByteBuffer>(ErrorCode::kFormatError, "fqzcomp payload failed to decode");
     }
 
     Bytes raw;
@@ -134,13 +132,12 @@ auto decompressFqzQuality(std::span<const std::uint8_t> payload,
     for (const int length : lengths) {
         if (length < 0 || static_cast<std::size_t>(length) > maxRawBytes ||
             !checkedAdd(total, static_cast<std::size_t>(length))) {
-            return makeError<std::vector<std::uint8_t>>(ErrorCode::kFormatError,
-                                                        "fqzcomp length is invalid");
+            return makeError<ByteBuffer>(ErrorCode::kFormatError, "fqzcomp length is invalid");
         }
     }
     if (total != restoredSize) {
-        return makeError<std::vector<std::uint8_t>>(ErrorCode::kFormatError,
-                                                    "fqzcomp output size disagrees with lengths");
+        return makeError<ByteBuffer>(ErrorCode::kFormatError,
+                                     "fqzcomp output size disagrees with lengths");
     }
 
     // Match v2's raw quality stream exactly: for each record, varint(length)
@@ -152,8 +149,8 @@ auto decompressFqzQuality(std::span<const std::uint8_t> payload,
         for (std::size_t i = 0; i < size; ++i) {
             const auto value = static_cast<unsigned char>(restored.get()[offset + i]);
             if (value > kMaxQualityValue) {
-                return makeError<std::vector<std::uint8_t>>(ErrorCode::kFormatError,
-                                                            "quality value is out of range");
+                return makeError<ByteBuffer>(ErrorCode::kFormatError,
+                                             "quality value is out of range");
             }
             raw.push_back(static_cast<std::uint8_t>(value + kQualityOffset));
         }

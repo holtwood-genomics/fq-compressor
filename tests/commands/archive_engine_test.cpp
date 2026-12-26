@@ -436,4 +436,32 @@ TEST_F(ArchiveEngineTest, VerifyFailsWithoutWritingOutput) {
     EXPECT_FALSE(verified);
 }
 
+TEST_F(ArchiveEngineTest, DerivesFastqLineCapFromMemoryAndReaderFanout) {
+    constexpr std::size_t kMiB = 1024 * 1024;
+    EXPECT_EQ(maxFastqLineBytesFor(64 * kMiB, 4), 48 * kMiB / 64);
+    EXPECT_EQ(maxFastqLineBytesFor(64 * kMiB, 1), 48 * kMiB / 16);
+    EXPECT_EQ(maxFastqLineBytesFor(16ULL * 1024 * kMiB, 4), io::kDefaultMaxFastqLineBytes);
+    EXPECT_LE(maxFastqLineBytesFor(64 * kMiB, 64), maxFastqLineBytesFor(64 * kMiB, 4));
+}
+
+TEST_F(ArchiveEngineTest, RejectsLineAboveMemoryDerivedCapBeforePipeline) {
+    const auto cap = maxFastqLineBytesFor(64 * 1024 * 1024, 4);
+    std::string input =
+        "@long\n" + std::string(cap + 1, 'A') + "\n+\n" + std::string(cap + 1, 'I') + "\n";
+    temp_.writeFile("long.fastq", input);
+
+    ArchiveEngine engine;
+    auto result = engine.compress({.inputPath = temp_.path() / "long.fastq",
+                                   .matePath = {},
+                                   .outputPath = temp_.path() / "long.fqc",
+                                   .profile = format::DatasetProfile::kIllumina,
+                                   .memoryLimitBytes = 64 * 1024 * 1024,
+                                   .parseWorkers = 4,
+                                   .forceOverwrite = true});
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().code, ErrorCode::kFormatError);
+    EXPECT_NE(result.error().message.find("exceeds maximum length"), std::string::npos);
+    EXPECT_FALSE(std::filesystem::exists(temp_.path() / "long.fqc"));
+}
+
 }  // namespace fqc::commands::test

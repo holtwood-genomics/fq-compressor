@@ -14,6 +14,10 @@
 - **fqc-max/v1 读取端加固**：块头两处 reserved 字段非零即 fail-closed；单块内存
   估算计入解码后的字符串载荷、packed sequence 4× 展开与 fqzcomp quality 临时副本。
   详见 `.agents/notes/implemented/bug-fix/2026-12-26-max-reader-memory-and-header-hardening.md`。
+- **FASTQ 单行上限与 `--memory-limit` 联动**：按非预留预算和潜在 reader 数推导
+  单行上限，采样、顺序/并行 worker 与 max-ratio parser 共用同一值；默认 16 GiB
+  仍被 64 MiB 封顶，64 MiB/K=4 下收紧为 768 KiB。详见
+  `.agents/notes/implemented/bug-fix/2026-12-26-memory-limit-linked-line-cap.md`。
 
 ### 性能
 
@@ -24,6 +28,29 @@
   字节完全一致，吞吐差异未超过当前测量噪声。详见
   `.agents/notes/implemented/simplification/2026-12-26-compressed-stream-capacity-reclaim.md`
   与 `.agents/notes/implemented/simplification/2026-12-26-profile-sample-move-ownership.md`。
+
+- **解码/日志热路径收尾**：`readPackedSequence` 改用 `resize_and_overwrite` 与
+  4 碱基解包、异常碱基复用查表；全局校验和去掉 8 字节堆分配；日志阈值改为
+  relaxed atomic。归档字节不变。详见
+  `.agents/notes/implemented/simplification/2026-12-26-cxx23-hot-path-polish.md`。
+
+### 重构
+
+- **InFlightPermit 与驻留帧预算单源化**：move-only permit 记录 credit 类型并随帧
+  穿过队列/worker，writer 写完后自动归还；三条流水线暴露 `maxResidentFrames` /
+  `inFlightFrameLimit`，命令层不再复制队列深度与 limiter 公式，并确保 limiter
+  晚于队列析构。详见
+  `.agents/notes/implemented/architecture/2026-12-26-inflight-permit-and-frame-budget-single-source.md`。
+- **共享输出事务与 max-ratio 输出清理**：archive/max 共用 `OutputTransaction`、
+  `openOutput`、`writeFastqRecord`；max 容器、fqz 质量编解码与参考工具统一改用
+  `ByteBuffer` 恢复 NoInitAllocator。实验命令保留在主 CLI（方案 B，未改 ADR 范围）。
+  详见 `.agents/notes/implemented/simplification/2026-12-26-shared-output-support-and-max-cleanup.md`。
+
+### 测试
+
+- **并行边界对齐差分 fuzz**：在现有 parser fuzz harness 中收集顺序记录起点，随机
+  切分后对照 `findFirstRecordStart` 的返回偏移与后缀解析结果；CI/nightly 入口不变。
+  详见 `.agents/notes/implemented/testing/2026-12-26-parallel-alignment-differential-fuzz.md`。
 
 ### 删除
 

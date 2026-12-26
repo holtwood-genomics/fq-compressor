@@ -238,10 +238,10 @@ inline constexpr std::uint8_t kInvalidBaseCode = 0xFFU;
 }
 
 inline constexpr auto kBaseCodes = makeBaseCodes();
+inline constexpr std::array<char, 4> kDecodedBases = {'A', 'C', 'G', 'T'};
 
-[[nodiscard]] auto codeBase(std::uint8_t code) noexcept -> char {
-    constexpr std::array<char, 4> kBases = {'A', 'C', 'G', 'T'};
-    return kBases[code & 0x03U];
+[[nodiscard]] constexpr auto codeBase(std::uint8_t code) noexcept -> char {
+    return kDecodedBases[code & 0x03U];
 }
 
 [[nodiscard]] constexpr auto packedSequenceSize(std::size_t sequenceSize) noexcept -> std::size_t {
@@ -249,8 +249,7 @@ inline constexpr auto kBaseCodes = makeBaseCodes();
 }
 
 [[nodiscard]] constexpr auto validIupacBase(char base) noexcept -> bool {
-    constexpr std::string_view kIupacBases = "ACGTRYSWKMBDHVNacgtryswkmbdhvn";
-    return kIupacBases.contains(base);
+    return kBaseCodes[static_cast<std::uint8_t>(base)] != kInvalidBaseCode;
 }
 
 [[nodiscard]] constexpr auto validQuality(char quality) noexcept -> bool {
@@ -319,11 +318,23 @@ void appendPackedSequence(Bytes& output, std::string_view sequence) {
         return makeError<std::string>(packed.error());
     }
 
-    std::string sequence(sequenceSize, 'A');
-    for (std::size_t index = 0; index < sequenceSize; ++index) {
-        const auto shift = static_cast<unsigned>((index % 4) * 2);
-        sequence[index] = codeBase(static_cast<std::uint8_t>((*packed)[index / 4] >> shift));
-    }
+    std::string sequence;
+    sequence.resize_and_overwrite(sequenceSize, [&](char* data, std::size_t size) noexcept {
+        const auto* packedData = packed->data();
+        std::size_t index = 0;
+        for (; index + 4 <= size; index += 4) {
+            const auto packedByte = packedData[index / 4];
+            data[index] = codeBase(packedByte & 0x03U);
+            data[index + 1] = codeBase(packedByte >> 2U);
+            data[index + 2] = codeBase(packedByte >> 4U);
+            data[index + 3] = codeBase(packedByte >> (3U * kBaseBits));
+        }
+        for (; index < size; ++index) {
+            const auto shift = static_cast<unsigned>((index % 4) * 2);
+            data[index] = codeBase(static_cast<std::uint8_t>(packedData[index / 4] >> shift));
+        }
+        return size;
+    });
 
     auto exceptionCount = cursor.readVarint();
     if (!exceptionCount || *exceptionCount > sequenceSize) {
@@ -407,9 +418,10 @@ void shrinkCompressedStreamForStorage(Bytes& output, std::size_t rawSize) {
 
 [[nodiscard]] auto advanceGlobalChecksumImpl(std::uint64_t current,
                                              std::uint64_t frameChecksum) -> std::uint64_t {
-    Bytes encoded;
-    encoded.reserve(8);
-    appendU64(encoded, frameChecksum);
+    std::array<std::uint8_t, 8> encoded{};
+    for (unsigned shift = 0; shift < 64; shift += 8) {
+        encoded[shift / 8] = static_cast<std::uint8_t>(frameChecksum >> shift);
+    }
     return XXH64(encoded.data(), encoded.size(), current);
 }
 

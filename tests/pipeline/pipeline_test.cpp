@@ -39,6 +39,13 @@ namespace {
 
 }  // namespace
 
+TEST(CompressPipelineTest, BudgetHelpersNormalizeZeroParallelism) {
+    EXPECT_EQ(CompressPipeline::inFlightFrameLimit(0), CompressPipeline::inFlightFrameLimit(1));
+    EXPECT_EQ(CompressPipeline::maxResidentFrames(0), CompressPipeline::maxResidentFrames(1));
+    EXPECT_EQ(CompressPipeline::inFlightFrameLimit(4), 10U);
+    EXPECT_EQ(CompressPipeline::maxResidentFrames(4), 11U);
+}
+
 TEST(CompressPipelineTest, BasicRun) {
     constexpr int kRecordCount = 8;
     std::istringstream input(makeFastq(kRecordCount));

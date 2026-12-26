@@ -33,6 +33,7 @@
 #include <utility>
 #include <vector>
 
+#include "output_support.h"
 #include "output_validation.h"
 
 namespace fqc::commands {
@@ -41,74 +42,6 @@ namespace {
 
 constexpr std::size_t kMinimumMemoryLimitBytes = std::size_t{64} * 1024 * 1024;
 
-class OutputTransaction {
-public:
-    OutputTransaction(std::filesystem::path finalPath, bool useStaging)
-        : finalPath_(std::move(finalPath)), stagingPath_(finalPath_) {
-        if (useStaging && finalPath_ != "-") {
-            static std::atomic<std::uint64_t> sequence = 0;
-            const auto timestamp = std::chrono::steady_clock::now().time_since_epoch().count();
-            stagingPath_ += ".tmp." + std::to_string(timestamp) + "." +
-                std::to_string(sequence.fetch_add(1, std::memory_order_relaxed));
-        }
-    }
-
-    ~OutputTransaction() {
-        if (!committed_ && stagingPath_ != finalPath_) {
-            std::error_code ignored;
-            std::filesystem::remove(stagingPath_, ignored);
-        }
-    }
-
-    OutputTransaction(const OutputTransaction&) = delete;
-    auto operator=(const OutputTransaction&) -> OutputTransaction& = delete;
-    OutputTransaction(OutputTransaction&&) = delete;
-    auto operator=(OutputTransaction&&) -> OutputTransaction& = delete;
-
-    [[nodiscard]] auto path() const noexcept -> const std::filesystem::path& {
-        return stagingPath_;
-    }
-
-    [[nodiscard]] auto commit(bool forceOverwrite) -> VoidResult {
-        if (stagingPath_ == finalPath_) {
-            committed_ = true;
-            return {};
-        }
-
-        std::error_code error;
-        const auto outputExists = std::filesystem::exists(finalPath_, error);
-        if (error) {
-            return makeVoidError(ErrorCode::kIOError,
-                                 "failed to inspect output path: " + error.message());
-        }
-        if (outputExists) {
-            if (!forceOverwrite) {
-                return makeVoidError(ErrorCode::kIOError,
-                                     "output already exists: " + finalPath_.string());
-            }
-        }
-        std::filesystem::rename(stagingPath_, finalPath_, error);
-        if (error && forceOverwrite && outputExists) {
-            error.clear();
-            std::filesystem::remove(finalPath_, error);
-            if (!error) {
-                std::filesystem::rename(stagingPath_, finalPath_, error);
-            }
-        }
-        if (error) {
-            return makeVoidError(ErrorCode::kIOError,
-                                 "failed to publish output: " + error.message());
-        }
-        committed_ = true;
-        return {};
-    }
-
-private:
-    std::filesystem::path finalPath_;
-    std::filesystem::path stagingPath_;
-    bool committed_ = false;
-};
-
 [[nodiscard]] auto validateMemoryLimit(std::size_t memoryLimitBytes) -> VoidResult {
     if (memoryLimitBytes < kMinimumMemoryLimitBytes) {
         return makeVoidError(ErrorCode::kUsageError, "memory limit must be at least 64 MiB");
@@ -116,22 +49,7 @@ private:
     return {};
 }
 
-// Two bounded queues + the InFlightLimiter worker window + source-local frames.
-// Source-local frames are not covered by InFlightLimiter: they have not been
-// enqueued yet, so the aggregate budget must count them explicitly.
-constexpr std::size_t kPipelineQueueFrames =
-    2 * (pipeline::CompressPipeline::kDefaultQueueDepth - 1);
-// The budget formula assumes one shared queue depth across all three pipelines.
-static_assert(pipeline::CompressPipeline::kDefaultQueueDepth ==
-              pipeline::ParallelParsePipeline::kDefaultQueueDepth);
-static_assert(pipeline::CompressPipeline::kDefaultQueueDepth ==
-              pipeline::DecompressPipeline::kDefaultQueueDepth);
 constexpr std::size_t kFramePeakToTargetFactor = 4;
-
-[[nodiscard]] constexpr auto maxBufferedFrames(
-    std::size_t inFlightWorkers, std::size_t sourceLocalFrames) noexcept -> std::size_t {
-    return kPipelineQueueFrames + inFlightWorkers + sourceLocalFrames;
-}
 
 /// Split the non-reserved budget across every frame that can hold data at
 /// once. `estimateCompressionPeak` / `estimateDecompressionPeak` are
@@ -160,7 +78,7 @@ constexpr std::size_t kFramePeakToTargetFactor = 4;
 [[nodiscard]] auto makeDecompressPipeline(
     std::size_t memoryLimitBytes, std::size_t requestedWorkers) -> pipeline::DecompressPipeline {
     const auto workers = resolveDecoderWorkers(requestedWorkers);
-    const auto bufferedFrames = maxBufferedFrames(workers, 1);
+    const auto bufferedFrames = pipeline::DecompressPipeline::maxResidentFrames(workers);
     return {maxFrameBytesFor(memoryLimitBytes, bufferedFrames, 0), memoryLimitBytes, workers};
 }
 
@@ -251,32 +169,6 @@ void logDecompressionObservability(const pipeline::DecompressStats& stats) {
     return size;
 }
 
-[[nodiscard]] auto openOutput(const std::filesystem::path& path)
-    -> Result<std::unique_ptr<std::ostream>> {
-    if (path == "-") {
-        return std::unique_ptr<std::ostream>(std::make_unique<std::ostream>(std::cout.rdbuf()));
-    }
-    auto stream = std::make_unique<std::ofstream>(path, std::ios::binary);
-    if (!stream->is_open()) {
-        return makeError<std::unique_ptr<std::ostream>>(
-            ErrorCode::kIOError, "cannot create output file: " + path.string());
-    }
-    return std::unique_ptr<std::ostream>(std::move(stream));
-}
-
-[[nodiscard]] auto writeFastqRecord(std::ostream& output, const ReadRecord& record) -> VoidResult {
-    output << '@' << record.id;
-    if (!record.comment.empty()) {
-        // comment 已含前导分隔空格（见 FastqParser），原样拼接即可，勿再补空格。
-        output << record.comment;
-    }
-    output << '\n' << record.sequence << "\n+\n" << record.quality << '\n';
-    if (!output) {
-        return makeVoidError(ErrorCode::kIOError, "failed to write decompressed FASTQ");
-    }
-    return {};
-}
-
 [[nodiscard]] auto toOperationStats(const format::ArchiveMetadata& metadata,
                                     const format::ArchiveStats& archiveStats,
                                     bool compressing,
@@ -317,14 +209,25 @@ auto ArchiveEngine::compress(const CompressionRequest& request) -> Result<Operat
         FQC_TRY(detail::validateInputOutputDistinct(request.matePath, request.outputPath));
     }
 
+    // Parallel parsing only engages on uncompressed regular files. Determine
+    // the potential reader fan-out before opening the parsers so the per-line
+    // cap is shared by sampling and every pipeline worker.
+    std::uint64_t inputFileSize = 0;
+    if (request.parseWorkers > 0 && !request.paired() && request.inputPath != "-") {
+        inputFileSize = uncompressedRegularFileSize(request.inputPath);
+    }
+    const auto potentialReaders =
+        inputFileSize > 0 ? std::max(std::size_t{1}, request.parseWorkers) : std::size_t{1};
+    const auto maxLineBytes = maxFastqLineBytesFor(request.memoryLimitBytes, potentialReaders);
+
     FQC_TRY_ASSIGN(primaryStream, io::openInputFile(request.inputPath));
-    io::FastqParser primary(*primaryStream);
+    io::FastqParser primary(*primaryStream, maxLineBytes);
     std::unique_ptr<std::istream> mateStreamPtr;
     std::optional<io::FastqParser> mate;
     if (request.paired()) {
         FQC_TRY_ASSIGN(mateStream, io::openInputFile(request.matePath));
         mateStreamPtr = std::move(mateStream);
-        mate.emplace(*mateStreamPtr);
+        mate.emplace(*mateStreamPtr, maxLineBytes);
     }
 
     std::vector<ReadRecord> sample;
@@ -360,16 +263,12 @@ auto ArchiveEngine::compress(const CompressionRequest& request) -> Result<Operat
                    request.profile.has_value() ? Result<format::DatasetProfile>(*request.profile)
                                                : detectProfile(sample));
 
-    OutputTransaction outputTransaction(request.outputPath, request.outputPath != "-");
-    FQC_TRY_ASSIGN(output, openOutput(outputTransaction.path()));
+    detail::OutputTransaction outputTransaction(request.outputPath, request.outputPath != "-");
+    FQC_TRY_ASSIGN(output, detail::openOutput(outputTransaction.path()));
 
     // Parallel parsing: uncompressed regular file, workers > 0. gzip is a pure
     // inflate stream, stdin is not seekable, paired lock-step does not
     // parallelize. Parsing resumes at the sample's exact byte offset.
-    std::uint64_t inputFileSize = 0;
-    if (request.parseWorkers > 0 && !request.paired() && request.inputPath != "-") {
-        inputFileSize = uncompressedRegularFileSize(request.inputPath);
-    }
     // Profile sampling may already consume a small file completely. There is
     // no suffix to split in that case, so avoid starting empty parser chunks.
     const bool parallel = inputFileSize > primary.bytesConsumed();
@@ -377,18 +276,11 @@ auto ArchiveEngine::compress(const CompressionRequest& request) -> Result<Operat
         ? std::min(request.parseWorkers,
                    pipeline::ParallelParsePipeline::kDefaultEncoderParallelism)
         : pipeline::CompressPipeline::kDefaultEncoderParallelism;
-    const auto sourceLocalFrames = parallel ? request.parseWorkers : std::size_t{1};
-    // InFlightLimiter is sized from the source fan-out: the sequential reader
-    // uses encoder workers, while parallel parsing reserves one credit per
-    // parser (K), not per encoder (min(K, 4)). Budget at least the default
-    // encoder pool so --parse-workers 1 frames identically to the sequential
-    // reader; K=2/3 are slightly conservative, K>=4 matches the limiter.
-    // Each parser can additionally hold one frame while waiting for a credit.
-    const auto inFlightWorkers = parallel
-        ? std::max(request.parseWorkers,
-                   pipeline::ParallelParsePipeline::kDefaultEncoderParallelism)
-        : encoderWorkers;
-    const auto bufferedFrames = maxBufferedFrames(inFlightWorkers, sourceLocalFrames);
+    // Each pipeline owns its queue/limiter topology; the command layer only
+    // asks how many resident frames its budget must cover.
+    const auto bufferedFrames = parallel
+        ? pipeline::ParallelParsePipeline::maxResidentFrames(request.parseWorkers)
+        : pipeline::CompressPipeline::maxResidentFrames(encoderWorkers);
     const auto maxFrameBytes =
         maxFrameBytesFor(request.memoryLimitBytes, bufferedFrames, sampleBytes);
     const auto targetFrameBytes = targetFrameBytesFor(request.targetFrameBytes, maxFrameBytes);
@@ -402,14 +294,19 @@ auto ArchiveEngine::compress(const CompressionRequest& request) -> Result<Operat
 
     Result<pipeline::PipelineStats> pipelineResult;
     if (parallel) {
-        pipeline::ParallelParsePipeline parallelEngine(request.inputPath,
-                                                       inputFileSize,
-                                                       targetFrameBytes,
-                                                       primary.bytesConsumed(),
-                                                       request.parseWorkers);
+        const pipeline::ParallelParsePipeline parallelEngine(request.inputPath,
+                                                             inputFileSize,
+                                                             targetFrameBytes,
+                                                             primary.bytesConsumed(),
+                                                             request.parseWorkers,
+                                                             maxLineBytes);
         pipelineResult = parallelEngine.run(std::move(sample), writer);
     } else {
-        const pipeline::CompressPipeline pipelineEngine(targetFrameBytes, request.paired());
+        const pipeline::CompressPipeline pipelineEngine(
+            targetFrameBytes,
+            request.paired(),
+            pipeline::CompressPipeline::kDefaultEncoderParallelism,
+            maxLineBytes);
         std::istream* mateStream = mateStreamPtr ? mateStreamPtr.get() : nullptr;
         pipelineResult = pipelineEngine.run(*primaryStream, mateStream, std::move(sample), writer);
     }
@@ -425,15 +322,15 @@ auto ArchiveEngine::decompress(const DecompressionRequest& request) -> Result<Op
     FQC_TRY(validateMemoryLimit(request.memoryLimitBytes));
     FQC_TRY(detail::validateOutput(request.inputPath, request.outputPath, request.forceOverwrite));
     FQC_TRY_ASSIGN(input, io::openInputFile(request.inputPath));
-    OutputTransaction outputTransaction(request.outputPath, request.outputPath != "-");
-    FQC_TRY_ASSIGN(output, openOutput(outputTransaction.path()));
+    detail::OutputTransaction outputTransaction(request.outputPath, request.outputPath != "-");
+    FQC_TRY_ASSIGN(output, detail::openOutput(outputTransaction.path()));
     const pipeline::DecompressPipeline pipelineEngine =
         makeDecompressPipeline(request.memoryLimitBytes, request.decoderWorkers);
     FQC_TRY_ASSIGN(
         stats,
         pipelineEngine.run(*input, [&](const std::vector<ReadRecord>& records) -> VoidResult {
             for (const auto& record : records) {
-                FQC_TRY(writeFastqRecord(*output, record));
+                FQC_TRY(detail::writeFastqRecord(*output, record));
             }
             return {};
         }));

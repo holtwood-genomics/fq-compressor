@@ -34,6 +34,7 @@ namespace {
 struct InputFrame {
     std::uint64_t frameId{};
     std::unique_ptr<format::RawFrame> frame;
+    std::optional<InFlightPermit> credit;
 };
 
 /// A decoded frame queued from a decoder worker to the writer. unique_ptr so
@@ -42,6 +43,12 @@ struct InputFrame {
 struct OrderedFrame {
     std::uint64_t frameId{};
     std::unique_ptr<format::DecodedFrame> frame;
+    std::optional<InFlightPermit> credit;
+};
+
+struct ResidentFrame {
+    std::unique_ptr<format::DecodedFrame> frame;
+    std::optional<InFlightPermit> credit;
 };
 
 }  // namespace
@@ -58,11 +65,11 @@ DecompressPipeline::DecompressPipeline(std::size_t maxFrameBytes,
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 auto DecompressPipeline::run(std::istream& input,
                              RecordSink sink) const -> Result<DecompressStats> {
+    // The limiter must outlive both queues: cancellation can leave credited
+    // frames behind, and their permits release while queue storage is destroyed.
+    InFlightLimiter frameLimiter(inFlightFrameLimit(parallelism_));
     MpmcQueue<InputFrame, kDefaultQueueDepth> queue1;
     MpmcQueue<OrderedFrame, kDefaultQueueDepth> queue2;
-    const auto inFlightLimit = MpmcQueue<InputFrame, kDefaultQueueDepth>::kUsableCapacity +
-        MpmcQueue<OrderedFrame, kDefaultQueueDepth>::kUsableCapacity + parallelism_;
-    InFlightLimiter frameLimiter(inFlightLimit);
     // 全流水线唯一的首个错误槽：reader / decoder / writer 都可能并发失败，
     // 所有写入都走同一把错误锁；正常路径不加锁。只保留第一个失败。
     std::optional<Error> firstError;
@@ -133,7 +140,8 @@ auto DecompressPipeline::run(std::istream& input,
                     const bool pushed = pushWithCredit(
                         frameLimiter,
                         queue1,
-                        InputFrame{frameId++, std::make_unique<format::RawFrame>(std::move(**raw))},
+                        InputFrame{
+                            frameId++, std::make_unique<format::RawFrame>(std::move(**raw)), {}},
                         stopToken);
                     pushNs += nanosSince(pushStart);
                     if (!pushed) {
@@ -150,8 +158,7 @@ auto DecompressPipeline::run(std::istream& input,
 
     // N decoder workers: decodeRawFrame is pure computation. Workers do not
     // close queue2; the main thread closes it after join.
-    auto decodeWorker = [&](const InputFrame& in,
-                            WorkerStageTimings& timings) -> Result<OrderedFrame> {
+    auto decodeWorker = [&](InputFrame in, WorkerStageTimings& timings) -> Result<OrderedFrame> {
         const auto decodeStart = Clock::now();
         auto decoded = format::decodeRawFrame(*in.frame);
         timings.computeNs += nanosSince(decodeStart);
@@ -159,7 +166,8 @@ auto DecompressPipeline::run(std::istream& input,
             return std::unexpected(std::move(decoded.error()));
         }
         return OrderedFrame{in.frameId,
-                            std::make_unique<format::DecodedFrame>(std::move(*decoded))};
+                            std::make_unique<format::DecodedFrame>(std::move(*decoded)),
+                            std::move(in.credit)};
     };
     auto decoders = startWorkerStage(parallelism_,
                                      queue1,
@@ -179,7 +187,7 @@ auto DecompressPipeline::run(std::istream& input,
         std::uint64_t popNs = 0;
         std::uint64_t workNs = 0;
         runGuarded("decompress writer", stopSource, firstError, errorMutex, [&] {
-            ReorderBuffer<std::unique_ptr<format::DecodedFrame>> reorder;
+            ReorderBuffer<ResidentFrame> reorder;
             while (!stopToken.stop_requested()) {
                 const auto popStart = Clock::now();
                 auto out = queue2.pop(stopToken);
@@ -187,8 +195,13 @@ auto DecompressPipeline::run(std::istream& input,
                 if (!out.has_value()) {
                     break;
                 }
-                auto ready = reorder.submit(out->frameId, std::move(out->frame));
-                for (auto& frame : ready) {
+                auto ready = reorder.submit(
+                    out->frameId, ResidentFrame{std::move(out->frame), std::move(out->credit)});
+                for (auto& resident : ready) {
+                    // Declaration order releases the decoded frame before its
+                    // permit at the end of the iteration (or on early return).
+                    auto credit = std::move(resident.credit);
+                    auto frame = std::move(resident.frame);
                     const auto workStart = Clock::now();
                     stats.archive.frameCount += 1;
                     stats.archive.recordCount += frame->recordCount;
@@ -200,7 +213,6 @@ auto DecompressPipeline::run(std::istream& input,
                         format::advanceGlobalChecksum(finalGlobalChecksum, frame->checksum);
                     auto sinkResult = sink(std::move(frame->records));
                     workNs += nanosSince(workStart);
-                    frameLimiter.release();
                     if (!sinkResult) {
                         recordGuardedError(errorMutex, firstError, sinkResult.error());
                         stopSource.request_stop();
