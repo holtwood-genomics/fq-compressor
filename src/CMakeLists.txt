@@ -46,6 +46,7 @@ set(FQC_CORE_SOURCES
 set(FQC_COMMAND_SOURCES
     commands/archive_engine.cpp
     commands/max_ratio_engine.cpp
+    commands/output_support.cpp
     commands/output_validation.cpp
     commands/profile.cpp
 )

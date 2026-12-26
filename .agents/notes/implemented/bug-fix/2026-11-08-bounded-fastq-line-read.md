@@ -68,7 +68,8 @@ Status: implemented
 - 代价：`FastqParser` / `BoundedLineReader` 对象各携带 64 KiB scratch；对象数量
   本来与 reader/worker 数同阶，线程栈可容纳，但这是用固定常驻 scratch 换热路径
   清零成本。
-- 边界：`maxLineBytes` 尚未与 `--memory-limit` 联动；单行正好等于默认上限时，
-  上层内存预算仍需要后续单独设计。
+- 边界：本轮尚未与 `--memory-limit` 联动；后续已由
+  [单行上限与内存预算联动](2026-12-26-memory-limit-linked-line-cap.md) 收口，
+  单行上限按非预留预算与潜在 reader 数推导。
 - 边界：scanner 不拥有 stream，也不做并发保护；一个 reader 仍只能属于一个
   reader/worker 线程。

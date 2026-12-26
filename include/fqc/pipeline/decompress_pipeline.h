@@ -53,6 +53,18 @@ public:
     static constexpr std::size_t kDefaultQueueDepth = 4;
     static constexpr std::size_t kDefaultDecoderParallelism = 4;
 
+    /// Credits held by the two queues plus one frame per decoder worker.
+    [[nodiscard]] static constexpr auto inFlightFrameLimit(std::size_t parallelism) noexcept
+        -> std::size_t {
+        return 2 * (kDefaultQueueDepth - 1) + parallelism;
+    }
+
+    /// In-flight limiter window plus the reader-local frame awaiting a credit.
+    [[nodiscard]] static constexpr auto maxResidentFrames(std::size_t parallelism) noexcept
+        -> std::size_t {
+        return inFlightFrameLimit(parallelism) + 1;
+    }
+
     using RecordSink = std::function<VoidResult(std::vector<ReadRecord>)>;
 
     DecompressPipeline(std::size_t maxFrameBytes,

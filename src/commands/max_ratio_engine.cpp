@@ -27,6 +27,7 @@
 #include <utility>
 #include <vector>
 
+#include "output_support.h"
 #include "output_validation.h"
 
 namespace fqc::commands {
@@ -35,71 +36,6 @@ namespace {
 
 constexpr std::size_t kMaxEngineReserveBytes = std::size_t{16} * 1024 * 1024;
 constexpr std::size_t kMaxMinimumMemoryBytes = std::size_t{64} * 1024 * 1024;
-
-class MaxOutputTransaction {
-public:
-    MaxOutputTransaction(std::filesystem::path finalPath, bool useStaging)
-        : finalPath_(std::move(finalPath)), stagingPath_(finalPath_) {
-        if (useStaging && finalPath_ != "-") {
-            static std::atomic<std::uint64_t> sequence = 0;
-            const auto timestamp = std::chrono::steady_clock::now().time_since_epoch().count();
-            stagingPath_ += ".tmp." + std::to_string(timestamp) + "." +
-                std::to_string(sequence.fetch_add(1, std::memory_order_relaxed));
-        }
-    }
-
-    ~MaxOutputTransaction() {
-        if (!committed_ && stagingPath_ != finalPath_) {
-            std::error_code ignored;
-            std::filesystem::remove(stagingPath_, ignored);
-        }
-    }
-
-    MaxOutputTransaction(const MaxOutputTransaction&) = delete;
-    auto operator=(const MaxOutputTransaction&) -> MaxOutputTransaction& = delete;
-    MaxOutputTransaction(MaxOutputTransaction&&) = delete;
-    auto operator=(MaxOutputTransaction&&) -> MaxOutputTransaction& = delete;
-
-    [[nodiscard]] auto path() const noexcept -> const std::filesystem::path& {
-        return stagingPath_;
-    }
-
-    [[nodiscard]] auto commit(bool forceOverwrite) -> VoidResult {
-        if (stagingPath_ == finalPath_) {
-            committed_ = true;
-            return {};
-        }
-        std::error_code error;
-        const auto outputExists = std::filesystem::exists(finalPath_, error);
-        if (error) {
-            return makeVoidError(ErrorCode::kIOError,
-                                 "failed to inspect output path: " + error.message());
-        }
-        if (outputExists && !forceOverwrite) {
-            return makeVoidError(ErrorCode::kIOError,
-                                 "output already exists: " + finalPath_.string());
-        }
-        std::filesystem::rename(stagingPath_, finalPath_, error);
-        if (error && forceOverwrite && outputExists) {
-            error.clear();
-            std::filesystem::remove(finalPath_, error);
-            if (!error) {
-                std::filesystem::rename(stagingPath_, finalPath_, error);
-            }
-        }
-        if (error) {
-            return makeVoidError(ErrorCode::kIOError,
-                                 "failed to publish output: " + error.message());
-        }
-        committed_ = true;
-        return {};
-    }
-
-private:
-    std::filesystem::path finalPath_;
-    std::filesystem::path stagingPath_;
-    bool committed_ = false;
-};
 
 [[nodiscard]] auto validateMemoryLimit(std::size_t memoryLimitBytes) -> VoidResult {
     if (memoryLimitBytes < kMaxMinimumMemoryBytes) {
@@ -110,31 +46,6 @@ private:
 
 [[nodiscard]] auto maxBlockBytesFor(std::size_t memoryLimitBytes) noexcept -> std::size_t {
     return std::min(format::kMaxDefaultBlockBytes, (memoryLimitBytes - kMaxEngineReserveBytes) / 8);
-}
-
-[[nodiscard]] auto openOutput(const std::filesystem::path& path)
-    -> Result<std::unique_ptr<std::ostream>> {
-    if (path == "-") {
-        return std::unique_ptr<std::ostream>(std::make_unique<std::ostream>(std::cout.rdbuf()));
-    }
-    auto stream = std::make_unique<std::ofstream>(path, std::ios::binary);
-    if (!stream->is_open()) {
-        return makeError<std::unique_ptr<std::ostream>>(
-            ErrorCode::kIOError, "cannot create output file: " + path.string());
-    }
-    return std::unique_ptr<std::ostream>(std::move(stream));
-}
-
-[[nodiscard]] auto writeFastqRecord(std::ostream& output, const ReadRecord& record) -> VoidResult {
-    output << '@' << record.id;
-    if (!record.comment.empty()) {
-        output << record.comment;
-    }
-    output << '\n' << record.sequence << "\n+\n" << record.quality << '\n';
-    if (!output) {
-        return makeVoidError(ErrorCode::kIOError, "failed to write decompressed FASTQ");
-    }
-    return {};
 }
 
 [[nodiscard]] auto toOperationStats(const format::MaxArchiveMetadata& metadata,
@@ -184,7 +95,7 @@ auto MaxRatioEngine::compress(const MaxCompressionRequest& request) -> Result<Op
     }
     FQC_TRY(detail::validateOutput(request.inputPath, request.outputPath, request.forceOverwrite));
     FQC_TRY_ASSIGN(input, io::openInputFile(request.inputPath));
-    io::FastqParser parser(*input);
+    io::FastqParser parser(*input, maxFastqLineBytesFor(request.memoryLimitBytes, 1));
 
     std::uint64_t logicalBytes = 0;
     auto firstBlock = readNextBlock(parser, request.targetBlockBases, logicalBytes);
@@ -205,8 +116,8 @@ auto MaxRatioEngine::compress(const MaxCompressionRequest& request) -> Result<Op
         }
     }
 
-    MaxOutputTransaction outputTransaction(request.outputPath, request.outputPath != "-");
-    FQC_TRY_ASSIGN(output, openOutput(outputTransaction.path()));
+    detail::OutputTransaction outputTransaction(request.outputPath, request.outputPath != "-");
+    FQC_TRY_ASSIGN(output, detail::openOutput(outputTransaction.path()));
     format::MaxArchiveWriter writer(
         *output,
         {.profile = profile,
@@ -238,8 +149,8 @@ auto MaxRatioEngine::decompress(const MaxDecompressionRequest& request) -> Resul
     FQC_TRY(validateMemoryLimit(request.memoryLimitBytes));
     FQC_TRY(detail::validateOutput(request.inputPath, request.outputPath, request.forceOverwrite));
     FQC_TRY_ASSIGN(input, io::openInputFile(request.inputPath));
-    MaxOutputTransaction outputTransaction(request.outputPath, request.outputPath != "-");
-    FQC_TRY_ASSIGN(output, openOutput(outputTransaction.path()));
+    detail::OutputTransaction outputTransaction(request.outputPath, request.outputPath != "-");
+    FQC_TRY_ASSIGN(output, detail::openOutput(outputTransaction.path()));
 
     format::MaxArchiveReader reader(
         *input, maxBlockBytesFor(request.memoryLimitBytes), request.memoryLimitBytes);
@@ -257,7 +168,7 @@ auto MaxRatioEngine::decompress(const MaxDecompressionRequest& request) -> Resul
         // NOLINTNEXTLINE(bugprone-unchecked-optional-access)
         for (const auto& record : **block) {
             logicalBytes += canonicalFastqBytes(record);
-            FQC_TRY(writeFastqRecord(*output, record));
+            FQC_TRY(detail::writeFastqRecord(*output, record));
         }
     }
     output->flush();

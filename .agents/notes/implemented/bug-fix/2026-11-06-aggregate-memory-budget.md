@@ -162,6 +162,7 @@ K=2/3 略保守。新增回归测试
   预算要跟 `InFlightLimiter` 的实际 capacity 走，而不是跟最终 encoder 数走。
 - **预算公式要跟着流水线拓扑走。** 队列深度、worker 数和 source-local 帧数变了，
   `maxBufferedFrames` 必须同步变；不要留下一个与拓扑无关的 magic divisor。
-- **剩余边界：** 单条记录本身超过预算时，parser 仍会先分配该记录；本轮没有把
+- **当时剩余边界：** 单条记录本身超过预算时，parser 仍会先分配该记录；本轮没有把
   `maxLineBytes` 与 `--memory-limit` 联动。对正常 FASTQ 和 64 MiB 预算的实测已经守住，
-  但“恶意单行正好等于 64 MiB 行上限”仍需后续处理。
+  但“恶意单行正好等于 64 MiB 行上限”仍需后续处理；现由
+  [单行上限与内存预算联动](2026-12-26-memory-limit-linked-line-cap.md) 补上推导上限。

@@ -44,6 +44,7 @@ struct ParseItem {
     std::uint64_t local = 0;
     bool chunkEnd = false;
     std::vector<ReadRecord> records;
+    std::optional<InFlightPermit> credit;
 };
 
 struct OrderedItem {
@@ -51,11 +52,12 @@ struct OrderedItem {
     std::uint64_t local = 0;
     bool chunkEnd = false;
     std::unique_ptr<format::CompressedFrame> frame;
+    std::optional<InFlightPermit> credit;
 };
 
 struct ReadyFrame {
-    std::uint64_t chunk = 0;
     std::unique_ptr<format::CompressedFrame> frame;
+    std::optional<InFlightPermit> credit;
 };
 
 }  // namespace
@@ -297,24 +299,26 @@ ParallelParsePipeline::ParallelParsePipeline(std::filesystem::path inputPath,
                                              std::uint64_t fileSize,
                                              std::size_t targetFrameBytes,
                                              std::uint64_t sampleEndOffset,
-                                             std::size_t parallelism)
+                                             std::size_t parallelism,
+                                             std::size_t maxLineBytes)
     : inputPath_(std::move(inputPath)),
       fileSize_(fileSize),
       targetFrameBytes_(targetFrameBytes),
       sampleEndOffset_(sampleEndOffset),
       parserParallelism_(parallelism == 0 ? 1 : parallelism),
-      encoderParallelism_(std::min(parserParallelism_, kDefaultEncoderParallelism)) {}
+      encoderParallelism_(std::min(parserParallelism_, kDefaultEncoderParallelism)),
+      maxLineBytes_(maxLineBytes) {}
 
 // 并行解析管线按帧号维护一个有序窗口（chunk 乱序产出、严格按序提交），
 // 每个阶段的状态机交错是这一不变量所必需，拆分为独立函数反而更难推理。
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 auto ParallelParsePipeline::run(std::vector<ReadRecord> initialRecords,
-                                format::ArchiveWriter& writer) -> Result<PipelineStats> {
+                                format::ArchiveWriter& writer) const -> Result<PipelineStats> {
+    // The limiter must outlive both queues: cancellation can leave credited
+    // frames behind, and their permits release while queue storage is destroyed.
+    InFlightLimiter frameLimiter(inFlightFrameLimit(parserParallelism_), parserParallelism_);
     MpmcQueue<ParseItem, kDefaultQueueDepth> queue1;
     MpmcQueue<OrderedItem, kDefaultQueueDepth> queue2;
-    const auto inFlightLimit = MpmcQueue<ParseItem, kDefaultQueueDepth>::kUsableCapacity +
-        MpmcQueue<OrderedItem, kDefaultQueueDepth>::kUsableCapacity + parserParallelism_;
-    InFlightLimiter frameLimiter(inFlightLimit, parserParallelism_);
     // 全流水线唯一的首个错误槽：parser / encoder / writer 都可能并发失败，
     // 所有写入都走同一把错误锁；正常路径不加锁。只保留第一个失败。
     std::optional<Error> firstError;
@@ -380,7 +384,7 @@ auto ParallelParsePipeline::run(std::vector<ReadRecord> initialRecords,
                 for (auto& record : initialRecords) {
                     localLogical += canonicalFastqBytes(record);
                     if (auto closed = accumulator.append(std::move(record))) {
-                        if (!pushFrame(ParseItem{0, localId++, false, std::move(*closed)})) {
+                        if (!pushFrame(ParseItem{0, localId++, false, std::move(*closed), {}})) {
                             break;
                         }
                     }
@@ -419,7 +423,7 @@ auto ParallelParsePipeline::run(std::vector<ReadRecord> initialRecords,
                                           "failed to seek input for parallel parsing"});
                         stopSource.request_stop();
                     } else {
-                        auto found = findFirstRecordStart(file, chunkBegin);
+                        auto found = findFirstRecordStart(file, chunkBegin, maxLineBytes_);
                         if (!found) {
                             recordError(found.error());
                             stopSource.request_stop();
@@ -449,7 +453,7 @@ auto ParallelParsePipeline::run(std::vector<ReadRecord> initialRecords,
                     }
                 }
                 const std::uint64_t parseBase = recordStart;
-                io::FastqParser parser(file);
+                io::FastqParser parser(file, maxLineBytes_);
                 // Parse every record that STARTS inside [chunkBegin, chunkEnd);
                 // a record straddling the boundary belongs to this worker,
                 // the next worker's alignment skips it.
@@ -469,7 +473,7 @@ auto ParallelParsePipeline::run(std::vector<ReadRecord> initialRecords,
                     localLogical += canonicalFastqBytes(**record);
                     if (auto closed = accumulator.append(std::move(**record))) {
                         if (!pushFrame(
-                                ParseItem{workerIndex, localId++, false, std::move(*closed)})) {
+                                ParseItem{workerIndex, localId++, false, std::move(*closed), {}})) {
                             break;
                         }
                     }
@@ -478,13 +482,13 @@ auto ParallelParsePipeline::run(std::vector<ReadRecord> initialRecords,
 
             if (!stopToken.stop_requested()) {
                 if (auto tail = accumulator.finish()) {
-                    pushFrame(ParseItem{workerIndex, localId++, false, std::move(*tail)});
+                    pushFrame(ParseItem{workerIndex, localId++, false, std::move(*tail), {}});
                 }
             }
         });
         // 完整性协议：每个 worker 无条件恰好发一个 chunk-end marker（异常路径
         // 也一样），否则 writer 的 ChunkOrderer 会永远等不到该 chunk 的完成标记。
-        pushMarker(ParseItem{workerIndex, localId, true, {}});
+        pushMarker(ParseItem{workerIndex, localId, true, {}, {}});
 
         logicalBytes.fetch_add(localLogical, std::memory_order_relaxed);
         readerParseNs.fetch_add(parseNs, std::memory_order_relaxed);
@@ -498,10 +502,9 @@ auto ParallelParsePipeline::run(std::vector<ReadRecord> initialRecords,
     }
 
     // N encoder workers (same as CompressPipeline, plus marker pass-through).
-    auto encodeWorker = [&](const ParseItem& in,
-                            WorkerStageTimings& timings) -> Result<OrderedItem> {
+    auto encodeWorker = [&](ParseItem in, WorkerStageTimings& timings) -> Result<OrderedItem> {
         if (in.chunkEnd) {
-            return OrderedItem{in.chunk, in.local, true, nullptr};
+            return OrderedItem{in.chunk, in.local, true, nullptr, {}};
         }
         const auto encodeStart = Clock::now();
         auto encoded = format::encodeFrame(in.records, writer.options());
@@ -516,7 +519,7 @@ auto ParallelParsePipeline::run(std::vector<ReadRecord> initialRecords,
         if (!compressed) {
             return std::unexpected(std::move(compressed.error()));
         }
-        return OrderedItem{in.chunk, in.local, false, std::move(*compressed)};
+        return OrderedItem{in.chunk, in.local, false, std::move(*compressed), std::move(in.credit)};
     };
     auto encoders = startWorkerStage(encoderParallelism_,
                                      queue1,
@@ -537,10 +540,12 @@ auto ParallelParsePipeline::run(std::vector<ReadRecord> initialRecords,
             ChunkOrderer<ReadyFrame> orderer;
             auto emitReady = [&](std::vector<ReadyFrame> ready) {
                 for (auto& readyFrame : ready) {
+                    // Keep the permit alive across the write; destruction at the
+                    // end of this iteration (or on early return) returns it.
+                    auto credit = std::move(readyFrame.credit);
                     const auto writeStart = Clock::now();
                     auto result = writer.writeCompressedFrame(std::move(readyFrame.frame));
                     writeNs += nanosSince(writeStart);
-                    frameLimiter.release(readyFrame.chunk);
                     if (!result) {
                         recordGuardedError(errorMutex, firstError, result.error());
                         stopSource.request_stop();
@@ -559,7 +564,9 @@ auto ParallelParsePipeline::run(std::vector<ReadRecord> initialRecords,
                     emitReady(orderer.submitChunkEnd(out->chunk, out->local));
                 } else {
                     emitReady(orderer.submitFrame(
-                        out->chunk, out->local, ReadyFrame{out->chunk, std::move(out->frame)}));
+                        out->chunk,
+                        out->local,
+                        ReadyFrame{std::move(out->frame), std::move(out->credit)}));
                 }
                 // emitReady 失败时已 request_stop，下一轮 while 条件会退出。
             }

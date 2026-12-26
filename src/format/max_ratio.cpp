@@ -40,7 +40,7 @@ constexpr std::uint8_t kBlockQualityCodecZstd = 0;
 constexpr std::uint8_t kBlockQualityCodecFqz = 1;
 constexpr std::size_t kCodecMemoryReserve = std::size_t{16} * 1024 * 1024;
 
-using Bytes = std::vector<std::uint8_t>;
+using Bytes = ByteBuffer;
 
 void appendU16(Bytes& output, std::uint16_t value) {
     output.push_back(static_cast<std::uint8_t>(value));

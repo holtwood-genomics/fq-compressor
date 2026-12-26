@@ -32,7 +32,7 @@ namespace fqc::tools::ref {
 
 namespace {
 
-using Bytes = std::vector<std::uint8_t>;
+using Bytes = ByteBuffer;
 
 constexpr std::array<std::uint8_t, 8> kMagic = {'F', 'Q', 'C', 'M', 'R', '1', '\r', '\n'};
 constexpr std::uint32_t kBlockMagic = 0x524D5146U;   // "FQMR"

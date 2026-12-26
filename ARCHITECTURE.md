@@ -88,13 +88,17 @@ Illumina、HiFi、ONT 或 CLR 编解码器能在足够大的真实语料上同�
 CLI 默认预算 16 GiB，最低支持 64 MiB。编解码器不写临时文件；输出到普通文件时，先写到目标旁边
 的临时文件，整个归档完成后再原子替换。
 
-压缩侧有三道防线：
+压缩侧有四道防线：
 
 1. Profile 采样按持有字节和记录数双重限流。采样按值移交给流水线并逐条 move 进帧累积器，
    不再为种子复制第二份 payload；但尚未 drain 的采样仍可能与已关闭帧同峰，因此先从未预留
    预算中扣除。
-2. 帧累积器按记录对象与字符串内容尺寸计算保留字节，达到请求目标或预算推导目标中较小者时关帧。
-3. 编码前，写入器精确测量帧本地峰值（记录容量 + 原始流 + Zstd 输出上界 + vector 元数据）；
+2. 单行读取上限与 `--memory-limit` 联动：
+   `maxLineBytes = min(64 MiB, (内存限制 - 16 MiB 预留) / (16 × 潜在 reader 数))`。
+   采样 parser、顺序/并行 pipeline worker 与 max-ratio parser 使用同一推导值，避免超长行
+   在进入帧预算前按固定 64 MiB 分配。
+3. 帧累积器按记录对象与字符串内容尺寸计算保留字节，达到请求目标或预算推导目标中较小者时关帧。
+4. 编码前，写入器精确测量帧本地峰值（记录容量 + 原始流 + Zstd 输出上界 + vector 元数据）；
    超出逐帧预算的帧直接拒绝。
 
 解压侧同样校验每个原始/编码大小，并检查帧本地解码峰值。
@@ -102,16 +106,19 @@ CLI 默认预算 16 GiB，最低支持 64 MiB。编解码器不写临时文件�
 内存预算按最大同存帧数分摊，而不是只按单帧计算：
 
 ```text
-maxBufferedFrames = 2 × (queueDepth - 1) + inFlightWorkers + sourceLocalFrames
-逐帧峰值预算 = (内存限制 - 16 MiB 运行时预留 - 采样持有字节) / maxBufferedFrames
+驻留帧预算 = 对应流水线的 maxResidentFrames(workers)
+逐帧峰值预算 = (内存限制 - 16 MiB 运行时预留 - 采样持有字节) / 驻留帧预算
 累积目标 = min(用户目标, 逐帧峰值预算 / 4)
 ```
 
-`sourceLocalFrames` 在顺序压缩/解压为 1，在并行解析为 parser 数 K；它尚未进入
-InFlightLimiter，必须显式计入。`inFlightWorkers` 顺序压缩为 encoder 数，并行解析为
-`max(K, 4)`，解压为 decoder 数。并行解析的实际窗口是 `6 + K`，加上每个 parser 等待
-credit 的一帧，结构上最多 `6 + 2K`；预算取 `6 + max(K,4) + K`，K>=4 与实际一致，
-K=1 与顺序路径同预算（保证 `--parse-workers 0/1` 归档一致），K=2/3 略保守。
+每条流水线自己拥有拓扑公式，命令层只调用 `maxResidentFrames` / `inFlightFrameLimit`，
+不再复制 queue depth 或 limiter 窗口：
+
+- 顺序压缩/解压：`2 × (queueDepth - 1) + workers + 1`，最后的 1 是尚未入队的
+  source-local 帧；`inFlightFrameLimit` 不含该本地帧。
+- 并行解析：实际 limiter 窗口为 `2 × (queueDepth - 1) + K`，加上每个 parser 等待
+  credit 的一帧，结构上最多 `6 + 2K`；预算取 `max(6 + K, 6 + 4) + K`。K>=4 与实际一致，
+  K=1 与顺序路径同预算（保证 `--parse-workers 0/1` 归档一致），K=2/3 略保守。
 16 MiB 的编解码器/运行时预留只计一次，不再乘到每一帧上。
 默认 16 GiB、默认并行度下逐帧上限仍为 512 MiB、目标帧仍为 64 MiB；64 MiB 下目标帧
 会缩到约 0.5–1 MiB。
@@ -168,10 +175,13 @@ writer 生命周期，也不引入 DAG 或调度器。handler 返回 `Result<T>`
 
 帧边界天然独立，是多帧并行编码的切分点。编解码器状态保持帧内局部或 worker 内局部。
 每条队列的模板 `Capacity` 含一个区分空/满的保留槽位，可用容量为 `Capacity - 1`。
-源端在帧进入第一条队列前取得 credit，writer 完成有序提交后归还；credit 窗口覆盖两条
-队列、worker 正在处理的帧以及 reorder/ChunkOrderer 中等待缺口的帧。源端本地尚未入队的
-累积帧另有每个 reader/parser 至多一帧的固定上界。每帧仍由编码/解码前内存预检约束，
-整体不再依赖“队列深度天然限制 reorder”的错误假设。
+源端在帧进入第一条队列前取得 move-only `InFlightPermit`，permit 随帧穿过两段队列和
+worker，writer 完成有序提交后随帧销毁自动归还；permit 在 acquire 时记录 reserved/shared
+类型，不依赖 owner FIFO 推断。credit 窗口覆盖两条队列、worker 正在处理的帧以及
+reorder/ChunkOrderer 中等待缺口的帧。源端本地尚未入队的累积帧另有每个 reader/parser
+至多一帧的固定上界。每帧仍由编码/解码前内存预检约束，整体不再依赖“队列深度天然限制
+reorder”的错误假设。limiter 必须晚于所有可能持有 permit 的队列析构；三条流水线都先声明
+limiter 再声明队列，取消路径残留帧析构时 permit 仍能安全归还。
 
 ## 双端 reads
 

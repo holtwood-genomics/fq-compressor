@@ -6,10 +6,13 @@
 
 #include "fqc/common/error.h"
 #include "fqc/format/archive.h"
+#include "fqc/io/fastq_parser.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <limits>
 #include <optional>
 
 namespace fqc::commands {
@@ -19,6 +22,26 @@ inline constexpr std::size_t kDefaultMemoryLimitBytes = format::kDefaultMemoryLi
 /// capped at one eighth of the process memory limit after the codec reserve.
 inline constexpr std::size_t kProfileSampleMaxRecords = 50'000;
 inline constexpr std::size_t kProfileSampleMaxBytes = 512ULL * 1024ULL * 1024ULL;
+
+/// A single FASTQ record can retain up to four lines, and std::string growth
+/// can temporarily double each line's capacity. Dividing the non-reserved
+/// budget by 16 per active reader keeps one in-flight record comfortably inside
+/// the process budget while leaving room for the profile sample and frame work.
+inline constexpr std::size_t kFastqLineMemoryFactor = 16;
+
+/// Per-line byte cap derived from the process memory limit. The 64 MiB default
+/// remains an upper bound, so normal high-budget runs keep the historical cap.
+[[nodiscard]] constexpr auto maxFastqLineBytesFor(
+    std::size_t memoryLimitBytes, std::size_t readerWorkers) noexcept -> std::size_t {
+    const auto available = memoryLimitBytes > format::kCodecMemoryReserveBytes
+        ? memoryLimitBytes - format::kCodecMemoryReserveBytes
+        : std::size_t{0};
+    const auto workers = std::max(std::size_t{1}, readerWorkers);
+    if (workers > std::numeric_limits<std::size_t>::max() / kFastqLineMemoryFactor) {
+        return std::size_t{0};
+    }
+    return std::min(io::kDefaultMaxFastqLineBytes, available / (kFastqLineMemoryFactor * workers));
+}
 
 struct CompressionRequest {
     std::filesystem::path inputPath;
