@@ -88,7 +88,8 @@ public:
     /// Credits held by the two queues plus one frame per parser worker.
     [[nodiscard]] static constexpr auto inFlightFrameLimit(std::size_t parallelism) noexcept
         -> std::size_t {
-        return 2 * (kDefaultQueueDepth - 1) + parallelism;
+        const auto normalized = parallelism == 0 ? std::size_t{1} : parallelism;
+        return 2 * (kDefaultQueueDepth - 1) + normalized;
     }
 
     /// Conservative aggregate window used by the command-layer memory budget:
@@ -96,9 +97,10 @@ public:
     /// identical to the sequential path), plus each parser's local frame.
     [[nodiscard]] static constexpr auto maxResidentFrames(std::size_t parallelism) noexcept
         -> std::size_t {
-        const auto actual = inFlightFrameLimit(parallelism);
+        const auto normalized = parallelism == 0 ? std::size_t{1} : parallelism;
+        const auto actual = inFlightFrameLimit(normalized);
         const auto parityFloor = inFlightFrameLimit(kDefaultEncoderParallelism);
-        return (actual > parityFloor ? actual : parityFloor) + parallelism;
+        return (actual > parityFloor ? actual : parityFloor) + normalized;
     }
 
     /// `sampleEndOffset` is the byte offset where parallel parsing starts

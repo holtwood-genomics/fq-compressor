@@ -81,5 +81,7 @@ credit 随帧移动：
 - `InFlightLimiterTest.MoveTransfersOwnershipWithoutDoubleRelease`：move 后源 permit
   为空，析构只归还一次。
 - 既有 `PushWithCredit*` 测试改为带 `credit` 的 item；拒绝/取消路径不泄漏 credit。
-- `./scripts/test.sh clang-debug`：22/22 通过；`clang-asan` / `clang-tsan` 结果见
-  提交说明。
+- 三个流水线的 `BudgetHelpersNormalizeZeroParallelism` 固定 `parallelism=0` 与 `1`
+  的构造归一化一致，以及 `inFlightFrameLimit(4)=10` / `maxResidentFrames(4)=11`
+  等拓扑值。
+- `clang-debug` / `clang-asan` / `clang-tsan`：22/22 通过；`clang-fuzz` 构建通过。

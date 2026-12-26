@@ -69,4 +69,4 @@ Status: implemented
 
 - `ArchiveEngineTest`、`MaxArchiveTest`、`RefArchiveTest` 全部通过；`ref_archive`
   使用 ByteBuffer 后的测试与 round-trip 一致。
-- `./scripts/test.sh clang-debug`：22/22 通过；sanitizer 结果见提交说明。
+- `clang-debug` / `clang-asan` / `clang-tsan`：22/22 通过；`clang-fuzz` 构建通过。

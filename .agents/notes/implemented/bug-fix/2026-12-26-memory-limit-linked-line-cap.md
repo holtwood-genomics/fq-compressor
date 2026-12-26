@@ -57,4 +57,4 @@ maxFastqLineBytes = min(64 MiB,
 - `ArchiveEngineTest.DerivesFastqLineCapFromMemoryAndReaderFanout` 固定公式边界。
 - `ArchiveEngineTest.RejectsLineAboveMemoryDerivedCapBeforePipeline` 验证 64 MiB /
   K=4 下超限行在采样阶段以 `kFormatError` 失败且不产生输出。
-- `./scripts/test.sh clang-debug`：22/22 通过；sanitizer 与 fuzz 结果见提交说明。
+- `clang-debug` / `clang-asan` / `clang-tsan`：22/22 通过；`clang-fuzz` 构建通过。

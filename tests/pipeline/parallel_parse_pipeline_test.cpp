@@ -153,6 +153,16 @@ private:
 
 }  // namespace
 
+TEST(ParallelParsePipelineTest, BudgetHelpersNormalizeZeroParallelism) {
+    EXPECT_EQ(ParallelParsePipeline::inFlightFrameLimit(0),
+              ParallelParsePipeline::inFlightFrameLimit(1));
+    EXPECT_EQ(ParallelParsePipeline::maxResidentFrames(0),
+              ParallelParsePipeline::maxResidentFrames(1));
+    EXPECT_EQ(ParallelParsePipeline::inFlightFrameLimit(4), 10U);
+    EXPECT_EQ(ParallelParsePipeline::maxResidentFrames(1), 11U);
+    EXPECT_EQ(ParallelParsePipeline::maxResidentFrames(4), 14U);
+}
+
 // The stage-H gem: with a single chunk worker the parallel pipeline's framing
 // matches the sequential pipeline exactly -- byte-identical archives.
 TEST(ParallelParsePipelineTest, SingleWorkerIsByteIdenticalToSequential) {

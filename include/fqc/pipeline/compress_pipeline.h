@@ -39,7 +39,8 @@ public:
     /// Credits held by the two queues plus one frame per encoder worker.
     [[nodiscard]] static constexpr auto inFlightFrameLimit(std::size_t parallelism) noexcept
         -> std::size_t {
-        return 2 * (kDefaultQueueDepth - 1) + parallelism;
+        const auto normalized = parallelism == 0 ? std::size_t{1} : parallelism;
+        return 2 * (kDefaultQueueDepth - 1) + normalized;
     }
 
     /// In-flight limiter window plus the reader-local frame awaiting a credit.

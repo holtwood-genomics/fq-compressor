@@ -46,4 +46,5 @@ Status: implemented
 ## Verification
 
 - `ArchiveTest`、`FrozenFixtureTest`、`MaxArchiveTest`、`RefArchiveTest` 全部通过。
-- `./scripts/test.sh clang-debug`：22/22 通过；sanitizer 结果见提交说明。
+- `clang-debug` / `clang-asan` / `clang-tsan`：22/22 通过；archive fuzz 15 秒参数
+  788,808 runs 无崩溃。

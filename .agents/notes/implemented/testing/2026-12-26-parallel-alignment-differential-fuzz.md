@@ -40,8 +40,8 @@ Status: implemented
 
 ## Consequences
 
-- 每次 fuzz 输入多一次对齐扫描与最多一次后缀解析；15 秒短跑约 56 万次执行，
-  仍在 CI 预算内。
+- 每次 fuzz 输入多一次对齐扫描与最多一次后缀解析；本地 15 秒参数短跑为 16 秒
+  672,771 次执行，仍在 CI 预算内。
 - 有效输入的任何偏移/记录序列漂移会触发断言；无效输入仍主要依赖 ASan/UBSan
   捕获越界与 UB。
 - 不改变生产代码与既有单测；CI 命令无需调整。
@@ -49,5 +49,5 @@ Status: implemented
 ## Verification
 
 - `clang-fuzz` 构建通过；`fastq_parser_fuzz` 使用 `tests/fixtures/sequential-v2/input_*.fastq`
-  种子运行 15 秒，562,981 runs，无断言/崩溃。
+  种子运行 15 秒参数（实际 16 秒），672,771 runs，无断言/崩溃。
 - 既有 `parallel_parse_pipeline_test` 与 `fastq_parser_test` 继续通过。
