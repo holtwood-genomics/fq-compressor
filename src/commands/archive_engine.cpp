@@ -33,6 +33,8 @@
 #include <utility>
 #include <vector>
 
+#include "output_validation.h"
+
 namespace fqc::commands {
 
 namespace {
@@ -249,30 +251,6 @@ void logDecompressionObservability(const pipeline::DecompressStats& stats) {
     return size;
 }
 
-[[nodiscard]] auto validateOutput(const std::filesystem::path& inputPath,
-                                  const std::filesystem::path& outputPath,
-                                  bool forceOverwrite) -> VoidResult {
-    if (inputPath.empty() || outputPath.empty()) {
-        return makeVoidError(ErrorCode::kUsageError, "input and output paths are required");
-    }
-    if (inputPath != "-" && outputPath != "-" && inputPath == outputPath) {
-        return makeVoidError(ErrorCode::kUsageError, "input and output paths must differ");
-    }
-    if (outputPath != "-") {
-        std::error_code error;
-        const bool exists = std::filesystem::exists(outputPath, error);
-        if (error) {
-            return makeVoidError(ErrorCode::kIOError,
-                                 "cannot inspect output path: " + error.message());
-        }
-        if (!forceOverwrite && exists) {
-            return makeVoidError(ErrorCode::kIOError,
-                                 "output already exists: " + outputPath.string());
-        }
-    }
-    return {};
-}
-
 [[nodiscard]] auto openOutput(const std::filesystem::path& path)
     -> Result<std::unique_ptr<std::ostream>> {
     if (path == "-") {
@@ -330,10 +308,13 @@ auto ArchiveEngine::compress(const CompressionRequest& request) -> Result<Operat
         return makeError<OperationStats>(ErrorCode::kUsageError,
                                          "target frame size must be positive");
     }
-    FQC_TRY(validateOutput(request.inputPath, request.outputPath, request.forceOverwrite));
+    FQC_TRY(detail::validateOutput(request.inputPath, request.outputPath, request.forceOverwrite));
     if (request.paired() && request.inputPath == "-" && request.matePath == "-") {
         return makeError<OperationStats>(ErrorCode::kUsageError,
                                          "paired inputs cannot both use stdin");
+    }
+    if (request.paired()) {
+        FQC_TRY(detail::validateInputOutputDistinct(request.matePath, request.outputPath));
     }
 
     FQC_TRY_ASSIGN(primaryStream, io::openInputFile(request.inputPath));
@@ -354,8 +335,8 @@ auto ArchiveEngine::compress(const CompressionRequest& request) -> Result<Operat
         if (!pair.has_value()) {
             break;
         }
-        // 采样在整个流水线期间一直存活，也会被复制进首帧；按实际持有字节
-        // 限流，避免超大 ID/comment 绕过只按碱基计的旧上限。必须先加入再
+        // 采样随后按值移交给流水线并逐条 move 进帧累积器；但它在 drain 前仍可能
+        // 与已关闭帧同峰存在，因此按实际持有字节限流并计入预算。必须先加入再
         // 判断是否超预算：readRecordPair 已经消费了输入，消费后丢弃会让
         // 并行路径从采样终点继续时少一对记录。允许最后一对越过预算，随后
         // 的显式检查会保证它没有越过整个可用内存。
@@ -426,12 +407,11 @@ auto ArchiveEngine::compress(const CompressionRequest& request) -> Result<Operat
                                                        targetFrameBytes,
                                                        primary.bytesConsumed(),
                                                        request.parseWorkers);
-        pipelineResult = parallelEngine.run(std::span<const ReadRecord>{sample}, writer);
+        pipelineResult = parallelEngine.run(std::move(sample), writer);
     } else {
         const pipeline::CompressPipeline pipelineEngine(targetFrameBytes, request.paired());
         std::istream* mateStream = mateStreamPtr ? mateStreamPtr.get() : nullptr;
-        pipelineResult = pipelineEngine.run(
-            *primaryStream, mateStream, std::span<const ReadRecord>{sample}, writer);
+        pipelineResult = pipelineEngine.run(*primaryStream, mateStream, std::move(sample), writer);
     }
     FQC_TRY_ASSIGN(pipelineStats, std::move(pipelineResult));
     logCompressionObservability(pipelineStats);
@@ -443,7 +423,7 @@ auto ArchiveEngine::compress(const CompressionRequest& request) -> Result<Operat
 
 auto ArchiveEngine::decompress(const DecompressionRequest& request) -> Result<OperationStats> {
     FQC_TRY(validateMemoryLimit(request.memoryLimitBytes));
-    FQC_TRY(validateOutput(request.inputPath, request.outputPath, request.forceOverwrite));
+    FQC_TRY(detail::validateOutput(request.inputPath, request.outputPath, request.forceOverwrite));
     FQC_TRY_ASSIGN(input, io::openInputFile(request.inputPath));
     OutputTransaction outputTransaction(request.outputPath, request.outputPath != "-");
     FQC_TRY_ASSIGN(output, openOutput(outputTransaction.path()));

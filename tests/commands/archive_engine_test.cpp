@@ -124,6 +124,63 @@ TEST_F(ArchiveEngineTest, InterleavesPairedFilesAndKeepsPairsAtomic) {
     EXPECT_EQ(temp_.readFile("paired.fastq"), "@pair/1\nACGT\n+\nIIII\n@pair/2\nTGCA\n+\nJJJJ\n");
 }
 
+TEST_F(ArchiveEngineTest, RejectsOutputAliasingInputThroughLexicalDot) {
+    // inputPath == outputPath 的词法比较会被 "./" 绕过；即使 --force，同文件
+    // 输入/输出也必须在打开输入前就失败，不能进入临时输出发布流程。
+    temp_.writeFile("reads.fastq", kShortFastq);
+    ArchiveEngine engine;
+
+    auto result = engine.compress({.inputPath = temp_.path() / "reads.fastq",
+                                   .matePath = {},
+                                   .outputPath = temp_.path() / "." / "reads.fastq",
+                                   .profile = format::DatasetProfile::kIllumina,
+                                   .memoryLimitBytes = 64 * 1024 * 1024,
+                                   .forceOverwrite = true});
+
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().code, ErrorCode::kUsageError);
+    EXPECT_EQ(temp_.readFile("reads.fastq"), kShortFastq);
+}
+
+TEST_F(ArchiveEngineTest, RejectsOutputSymlinkToInput) {
+    temp_.writeFile("reads.fastq", kShortFastq);
+    const auto outputAlias = temp_.path() / "reads-alias.fqc";
+    std::filesystem::create_symlink(temp_.path() / "reads.fastq", outputAlias);
+    ArchiveEngine engine;
+
+    auto result = engine.compress({.inputPath = temp_.path() / "reads.fastq",
+                                   .matePath = {},
+                                   .outputPath = outputAlias,
+                                   .profile = format::DatasetProfile::kIllumina,
+                                   .memoryLimitBytes = 64 * 1024 * 1024,
+                                   .forceOverwrite = true});
+
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().code, ErrorCode::kUsageError);
+    EXPECT_EQ(temp_.readFile("reads.fastq"), kShortFastq);
+}
+
+TEST_F(ArchiveEngineTest, RejectsOutputHardLinkToPairedMate) {
+    // paired 模式的 mate 也是输入。硬链接让 outputPath 与 matePath 词法不同但
+    // 指向同一 inode；--force 下若漏检，发布会替换 mate 输入。
+    temp_.writeFile("r1.fastq", "@pair/1\nACGT\n+\nIIII\n");
+    temp_.writeFile("r2.fastq", "@pair/2\nTGCA\n+\nJJJJ\n");
+    const auto outputAlias = temp_.path() / "mate-alias.fastq";
+    std::filesystem::create_hard_link(temp_.path() / "r2.fastq", outputAlias);
+    ArchiveEngine engine;
+
+    auto result = engine.compress({.inputPath = temp_.path() / "r1.fastq",
+                                   .matePath = temp_.path() / "r2.fastq",
+                                   .outputPath = outputAlias,
+                                   .profile = format::DatasetProfile::kIllumina,
+                                   .memoryLimitBytes = 64 * 1024 * 1024,
+                                   .forceOverwrite = true});
+
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().code, ErrorCode::kUsageError);
+    EXPECT_EQ(temp_.readFile("r2.fastq"), "@pair/2\nTGCA\n+\nJJJJ\n");
+}
+
 TEST_F(ArchiveEngineTest, DetectsShortReadsAsIllumina) {
     ASSERT_EQ(profileOf("read", "", 4).value(), format::DatasetProfile::kIllumina);
 }

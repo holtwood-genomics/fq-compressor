@@ -21,7 +21,6 @@
 #include <memory>
 #include <mutex>
 #include <optional>
-#include <span>
 #include <stop_token>
 #include <thread>
 #include <utility>
@@ -63,7 +62,7 @@ CompressPipeline::CompressPipeline(std::size_t targetFrameBytes,
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 auto CompressPipeline::run(std::istream& primary,
                            std::istream* mate,
-                           std::span<const ReadRecord> initialRecords,
+                           std::vector<ReadRecord> initialRecords,
                            format::ArchiveWriter& writer) const -> Result<PipelineStats> {
     MpmcQueue<InputFrame, kDefaultQueueDepth> queue1;
     MpmcQueue<OrderedFrame, kDefaultQueueDepth> queue2;
@@ -134,14 +133,18 @@ auto CompressPipeline::run(std::istream& primary,
                 return true;
             };
 
-            for (const auto& record : initialRecords) {
+            for (auto& record : initialRecords) {
                 if (stopToken.stop_requested()) {
                     break;
                 }
-                if (!append(record)) {
+                if (!append(std::move(record))) {
                     break;
                 }
             }
+            // 采样 payload 已逐条移入 accumulator；主动交换掉 vector 外壳，
+            // 避免记录槽容量在整个 run 期间常驻。若错误/取消提前退出循环，
+            // 这里也会一并释放尚未消费的记录；此后没有其他所有者引用它们。
+            std::vector<ReadRecord>().swap(initialRecords);
 
             while (!stopToken.stop_requested()) {
                 const auto parseStart = Clock::now();

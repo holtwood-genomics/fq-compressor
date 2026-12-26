@@ -245,13 +245,44 @@ TEST(FastqParserTest, RejectsOversizedLineAcrossChunkBoundary) {
     // 行内容跨过内部 64 KiB 读块后仍必须在上限处失败，而不是继续追加。
     const std::string huge(70 * 1024, 'A');
     std::istringstream input("@read1\n" + huge + "\n+\n" + std::string(huge.size(), 'I') + "\n");
-    FastqParser parser(input, /*maxLineBytes=*/32);
+    FastqParser parser(input, /*maxLineBytes=*/68 * 1024);
 
     auto result = parser.readRecord();
 
     ASSERT_FALSE(result.has_value());
     EXPECT_EQ(result.error().code, ErrorCode::kFormatError);
     EXPECT_NE(result.error().message.find("maximum length"), std::string::npos);
+}
+
+TEST(FastqParserTest, OversizedLineAccountingIncludesDrainedBytes) {
+    // 超过 64 KiB scratch 的超长行在错误路径会排空该物理行；bytesConsumed
+    // 仍必须覆盖被排空字节，保持“已消费输入”语义而不是只记到触发上限的 chunk。
+    const std::string sequence(80 * 1024, 'A');
+    std::istringstream input("@r1\n" + sequence + "\n+\n" + std::string(sequence.size(), 'I') +
+                             "\n");
+    FastqParser parser(input, /*maxLineBytes=*/32);
+
+    auto result = parser.readRecord();
+
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(parser.bytesConsumed(), 4U + sequence.size() + 1U);
+    // ignore 必须停在该物理行的 '\n'；错误路径不能额外吃掉下一行。
+    EXPECT_EQ(input.peek(), '+');
+}
+
+TEST(FastqParserTest, OversizedLineDoesNotConsumeNextLineWhenDelimiterAlreadyRead) {
+    // 行内容超过上限但整行仍在第一个 64 KiB chunk 内时，'\n' 已被 getline
+    // 消费；此时不能再 ignore，否则会吃掉下一物理行。
+    const std::string sequence(100, 'A');
+    std::istringstream input("@r1\n" + sequence + "\n+\n" + std::string(sequence.size(), 'I') +
+                             "\n");
+    FastqParser parser(input, /*maxLineBytes=*/32);
+
+    auto result = parser.readRecord();
+
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(parser.bytesConsumed(), 4U + sequence.size() + 1U);
+    EXPECT_EQ(input.peek(), '+');
 }
 
 TEST(FastqParserTest, AcceptsLongLineBelowLimitAcrossChunkBoundary) {

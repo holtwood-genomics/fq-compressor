@@ -4,15 +4,13 @@
 
 #include "fqc/io/fastq_parser.h"
 
-#include <array>
 #include <istream>
-#include <limits>
 #include <string>
 
 namespace fqc::io {
 
 FastqParser::FastqParser(std::istream& stream, std::size_t maxLineBytes)
-    : stream_(stream), maxLineBytes_(maxLineBytes) {}
+    : maxLineBytes_(maxLineBytes), lineReader_(stream, maxLineBytes) {}
 
 auto FastqParser::readRecord() -> Result<std::optional<ReadRecord>> {
     if (eof_) {
@@ -85,63 +83,24 @@ auto FastqParser::readLine(std::string& line) -> bool {
         return false;
     }
 
-    // 分块读行：std::getline(string) 会先按整行长度分配内存，gzip 解压出的
-    // 超长行可绕过 maxLineBytes_ 把内存打满。固定 64 KiB 栈缓冲逐块扫描，
-    // 只有不超过上限的内容才追加到 line。
-    constexpr std::size_t kChunkBytes = std::size_t{64} * 1024;
-    std::array<char, kChunkBytes> chunk{};
-    line.clear();
-    std::size_t rawBytes = 0;
-    bool readAny = false;
-
-    while (true) {
-        stream_.getline(chunk.data(), static_cast<std::streamsize>(chunk.size()));
-        const auto extracted = static_cast<std::size_t>(stream_.gcount());
-        // getline 在「读到 EOF 但已取到字符」时只置 eofbit、不置 failbit；
-        // 只有真正遇到 '\n' 才是分隔符。把 eof 当成分隔符会吃掉最后一行的
-        // 末字符（无尾随换行的合法记录会被截断）。
-        const bool hasDelimiter = !stream_.fail() && !stream_.eof();
-        const std::size_t contentBytes = extracted - (hasDelimiter && extracted > 0 ? 1U : 0U);
-
-        rawBytes += extracted;
-        if (contentBytes > 0) {
-            if (line.size() + contentBytes > maxLineBytes_) {
-                lineTooLong_ = true;
-                // 排空剩余行，保持错误路径之后的流位置可预测；ignore 不分配内存。
-                stream_.clear();
-                stream_.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-                bytesConsumed_ += rawBytes;
-                return false;
-            }
-            line.append(chunk.data(), contentBytes);
-            readAny = true;
-        }
-
-        if (hasDelimiter) {
-            break;
-        }
-        if (stream_.eof()) {
-            break;
-        }
-        if (stream_.bad()) {
+    const auto read = lineReader_.readLine(line);
+    bytesConsumed_ += read.rawBytes;
+    switch (read.status) {
+        case BoundedLineStatus::kLine:
+            ++lineNumber_;
+            return true;
+        case BoundedLineStatus::kEndOfFile:
+            eof_ = true;
+            return false;
+        case BoundedLineStatus::kTooLong:
+            lineTooLong_ = true;
+            return false;
+        case BoundedLineStatus::kStreamError:
             streamError_ = true;
             eof_ = true;
-            bytesConsumed_ += rawBytes;
             return false;
-        }
-        // 未遇到分隔符且未到 EOF：缓冲区满，清除 failbit 后继续下一块。
-        stream_.clear();
     }
-
-    if (!readAny && rawBytes == 0) {
-        eof_ = true;
-        return false;
-    }
-
-    ++lineNumber_;
-    bytesConsumed_ += rawBytes;
-    trimTrailingCr(line);
-    return true;
+    return false;
 }
 
 auto FastqParser::readLineChecked(std::string& line) -> Result<bool> {

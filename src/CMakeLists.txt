@@ -34,6 +34,7 @@ set(FQC_CORE_SOURCES
     format/archive.cpp
     format/max_ratio.cpp
     format/quality_codec.cpp
+    io/bounded_line_reader.cpp
     io/fastq_parser.cpp
     io/compressed_stream.cpp
     pipeline/compress_pipeline.cpp
@@ -45,6 +46,7 @@ set(FQC_CORE_SOURCES
 set(FQC_COMMAND_SOURCES
     commands/archive_engine.cpp
     commands/max_ratio_engine.cpp
+    commands/output_validation.cpp
     commands/profile.cpp
 )
 

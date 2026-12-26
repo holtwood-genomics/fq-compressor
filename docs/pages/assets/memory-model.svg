@@ -15,7 +15,7 @@
   <circle cx="56" cy="178" r="17" fill="rgba(52,211,153,0.16)"/>
   <text x="56" y="184" text-anchor="middle" fill="#6ee7b7" font-size="14" font-weight="700">2</text>
   <text x="92" y="170" fill="#dbe6f7" font-size="14.5" font-weight="700">帧累积目标</text>
-  <text x="92" y="192" fill="#8fa0c0" font-size="12.5">按保留记录字符串的实际容量计入开销，达到 min(请求目标, 预算推导目标) 时关帧</text>
+  <text x="92" y="192" fill="#8fa0c0" font-size="12.5">按记录对象与字符串内容尺寸计算保留字节，达到 min(请求目标, 预算推导目标) 时关帧</text>
   <text x="1080" y="170" text-anchor="end" fill="#6ee7b7" font-size="11.5">累积阶段</text>
 
   <!-- 防线 3 -->

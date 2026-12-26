@@ -212,6 +212,58 @@ private:
     std::string data_;
 };
 
+TEST(ArchiveTest, CompressFrameReclaimsCompressBoundSlack) {
+    std::vector<ReadRecord> records;
+    records.reserve(256);
+    for (int index = 0; index < 256; ++index) {
+        records.emplace_back(
+            "read_" + std::to_string(index), std::string(512, 'A'), std::string(512, 'I'));
+    }
+    auto encoded = encodeFrame(records, {});
+    ASSERT_TRUE(encoded.has_value()) << encoded.error().message;
+
+    auto compressed = compressFrame(std::move(*encoded), 3);
+
+    ASSERT_TRUE(compressed.has_value()) << compressed.error().message;
+    // 高度可压缩的固定输入会在 zstd bound 与真实 payload 之间留出数量级差异；
+    // 入队前必须拷回精确存储，而不是把 compressBound capacity 带进 reorder。
+    EXPECT_EQ((*compressed)->ids.capacity(), (*compressed)->ids.size());
+    EXPECT_EQ((*compressed)->sequences.capacity(), (*compressed)->sequences.size());
+    EXPECT_EQ((*compressed)->qualities.capacity(), (*compressed)->qualities.size());
+}
+
+TEST(ArchiveTest, CompressFrameSkipsExactCopyWhenCompressionSavingsAreSmall) {
+    // 低收益/不可压缩输入不应付第二次 payload 拷贝：保留 resize 后的
+    // compressBound capacity，比无条件复制到精确尺寸更符合吞吐目标。
+    constexpr std::string_view kBases = "ACGT";
+    std::uint32_t state = 0x9E3779B9U;
+    auto nextByte = [&state] {
+        state = state * 1664525U + 1013904223U;
+        return static_cast<std::uint8_t>(state >> 24U);
+    };
+    std::vector<ReadRecord> records;
+    records.reserve(64);
+    for (int index = 0; index < 64; ++index) {
+        std::string sequence(2048, 'A');
+        std::string quality(2048, 'I');
+        for (std::size_t position = 0; position < sequence.size(); ++position) {
+            sequence[position] = kBases[nextByte() % 4U];
+            quality[position] = static_cast<char>('!' + nextByte() % 94U);
+        }
+        records.emplace_back(
+            "read_" + std::to_string(index), std::move(sequence), std::move(quality));
+    }
+    auto encoded = encodeFrame(records, {});
+    ASSERT_TRUE(encoded.has_value()) << encoded.error().message;
+    const auto rawSequenceBytes = (*encoded)->rawSequences.size();
+
+    auto compressed = compressFrame(std::move(*encoded), 3);
+
+    ASSERT_TRUE(compressed.has_value()) << compressed.error().message;
+    EXPECT_GE((*compressed)->sequences.size(), rawSequenceBytes);
+    EXPECT_GT((*compressed)->sequences.capacity(), (*compressed)->sequences.size());
+}
+
 TEST(ArchiveTest, RoundTripsAllRecordFieldsAndFooter) {
     const auto records = makeRecords();
     const auto archive = writeArchive(

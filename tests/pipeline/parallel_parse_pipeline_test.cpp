@@ -18,6 +18,8 @@
 #include <fstream>
 #include <optional>
 #include <sstream>
+#include <stdexcept>
+#include <streambuf>
 #include <string>
 #include <utility>
 #include <vector>
@@ -95,7 +97,8 @@ private:
     ArchiveWriter writer(output, {.profile = DatasetProfile::kIllumina});
     ParallelParsePipeline pipeline(
         input.path(), input.size(), targetFrameBytes, sampleEnd, workers);
-    auto result = pipeline.run(sample, writer);
+    std::vector<ReadRecord> initial(sample.begin(), sample.end());
+    auto result = pipeline.run(std::move(initial), writer);
     EXPECT_TRUE(result.has_value()) << result.error().message;
     if (stats != nullptr && result.has_value()) {
         *stats = *result;
@@ -110,7 +113,8 @@ private:
     std::ostringstream output(std::ios::binary);
     ArchiveWriter writer(output, {.profile = DatasetProfile::kIllumina});
     CompressPipeline pipeline(targetFrameBytes);
-    auto result = pipeline.run(input, nullptr, sample, writer);
+    std::vector<ReadRecord> initial(sample.begin(), sample.end());
+    auto result = pipeline.run(input, nullptr, std::move(initial), writer);
     EXPECT_TRUE(result.has_value()) << result.error().message;
     EXPECT_TRUE(writer.finish());
     return output.str();
@@ -547,6 +551,23 @@ TEST(FindFirstRecordStartTest, BlankLinesInAlignmentZoneAreSkipped) {
     const auto found = alignedStart(input, base);
     ASSERT_TRUE(found.has_value());
     EXPECT_EQ(*found, static_cast<std::uint64_t>(fastq.find("@next")));
+}
+
+TEST(FindFirstRecordStartTest, StreamFailureIsIOErrorNotEof) {
+    // 底层 streambuf 硬失败（如损坏输入介质/解压流 badbit）不能折叠成干净 EOF；
+    // 否则并行对齐会把可读前缀之后的输入静默截断。
+    struct ThrowingStreamBuf : std::streambuf {
+        int_type underflow() override {
+            throw std::runtime_error("simulated input failure");
+        }
+    };
+    ThrowingStreamBuf buf;
+    std::istream input(&buf);
+
+    auto found = fqc::pipeline::findFirstRecordStart(input, 0, /*maxLineBytes=*/32);
+
+    ASSERT_FALSE(found.has_value());
+    EXPECT_EQ(found.error().code, ErrorCode::kIOError);
 }
 
 TEST(FindFirstRecordStartTest, CorruptTailWithoutAtYieldsError) {

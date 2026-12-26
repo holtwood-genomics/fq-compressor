@@ -12,7 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iosfwd>
-#include <span>
+#include <vector>
 
 namespace fqc::pipeline {
 
@@ -41,14 +41,16 @@ public:
 
     /// Run the pipeline. `initialRecords` are emitted first (e.g. a profile
     /// sample already consumed by the caller), then records are streamed from
-    /// `primary` (and `mate` when paired). On success, `run` finalizes the
-    /// archive (frame footer + flush) before returning, so
-    /// `PipelineStats.archive` is a complete snapshot. On any stage failure
-    /// the shared stop_source cancels the others through their stop_token, so
+    /// `primary` (and `mate` when paired). The vector is taken by value so the
+    /// caller can move the sample; the reader moves each record into its frame
+    /// accumulator and releases the source vector storage after initial playback ends.
+    /// On success, `run` finalizes the archive (frame footer + flush) before
+    /// returning, so `PipelineStats.archive` is a complete snapshot. On any
+    /// stage failure the shared stop_source cancels the others through their stop_token, so
     /// no stage deadlocks waiting on a full push or empty pop.
     [[nodiscard]] auto run(std::istream& primary,
                            std::istream* mate,
-                           std::span<const ReadRecord> initialRecords,
+                           std::vector<ReadRecord> initialRecords,
                            format::ArchiveWriter& writer) const -> Result<PipelineStats>;
 
 private:

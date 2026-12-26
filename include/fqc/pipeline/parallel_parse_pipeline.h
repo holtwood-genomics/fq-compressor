@@ -15,7 +15,7 @@
 #include <filesystem>
 #include <iosfwd>
 #include <optional>
-#include <span>
+#include <vector>
 
 namespace fqc::pipeline {
 
@@ -94,9 +94,11 @@ public:
                           std::size_t parallelism = kDefaultParallelism);
 
     /// `initialRecords` is the profile sample; it seeds worker 0's frame
-    /// accumulator (copied, same as CompressPipeline). On success, `run`
+    /// accumulator. The vector is taken by value so the caller can move the
+    /// sample; worker 0 moves each record into its accumulator and releases
+    /// the source vector after initial playback ends. On success, `run`
     /// finalizes the archive before returning, matching CompressPipeline.
-    [[nodiscard]] auto run(std::span<const ReadRecord> initialRecords,
+    [[nodiscard]] auto run(std::vector<ReadRecord> initialRecords,
                            format::ArchiveWriter& writer) -> Result<PipelineStats>;
 
 private:

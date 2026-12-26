@@ -11,11 +11,32 @@
 #include <string>
 #include <vector>
 
+#include <xxhash.h>
+
 #include <gtest/gtest.h>
 
 namespace fqc::format::test {
 
 namespace {
+
+constexpr std::size_t kMaxGlobalHeaderBytes = 32;
+constexpr std::size_t kMaxBlockHeaderChecksumBytes = 76;
+constexpr std::size_t kBlockRawSequencesSizeOffset = kMaxGlobalHeaderBytes + 32;
+constexpr std::size_t kBlockReservedOffset = kMaxGlobalHeaderBytes + 74;
+constexpr std::size_t kBlockHeaderChecksumOffset = kMaxGlobalHeaderBytes + 76;
+constexpr std::size_t kBlockTrailingReservedOffset = kMaxGlobalHeaderBytes + 84;
+
+void writeU64(std::string& bytes, std::size_t offset, std::uint64_t value) {
+    for (unsigned index = 0; index < 8; ++index) {
+        bytes[offset + index] = static_cast<char>(value >> (index * 8U));
+    }
+}
+
+void refreshBlockHeaderChecksum(std::string& archive) {
+    const auto checksum =
+        XXH64(archive.data() + kMaxGlobalHeaderBytes, kMaxBlockHeaderChecksumBytes, 0);
+    writeU64(archive, kBlockHeaderChecksumOffset, checksum);
+}
 
 [[nodiscard]] auto makeRecords() -> std::vector<ReadRecord> {
     return {
@@ -130,6 +151,43 @@ TEST(MaxArchiveTest, RejectsCorruptBlockPayload) {
     std::istringstream input(archive, std::ios::binary);
     const auto result = readAll(input);
     ASSERT_FALSE(result.has_value());
+}
+
+TEST(MaxArchiveTest, RejectsNonzeroBlockHeaderReservedFields) {
+    const auto records = makeRecords();
+    const auto valid = writeArchive(records, {});
+
+    for (const std::size_t offset : {kBlockReservedOffset, kBlockTrailingReservedOffset}) {
+        auto corrupted = valid;
+        corrupted[offset] = static_cast<char>(1);
+        refreshBlockHeaderChecksum(corrupted);
+        std::istringstream input(corrupted, std::ios::binary);
+        MaxArchiveReader reader(input);
+        ASSERT_TRUE(reader.open().has_value());
+        auto result = reader.readBlock();
+        ASSERT_FALSE(result.has_value()) << "offset " << offset;
+        EXPECT_EQ(result.error().code, ErrorCode::kFormatError);
+    }
+}
+
+TEST(MaxArchiveTest, MemoryBudgetCountsDecodedSequenceExpansion) {
+    const auto records = makeRecords();
+    auto archive = writeArchive(records, {});
+    // 伪造一个仍在单块上限内的 1 MiB packed-sequence 逻辑流。旧估算只记一份
+    // raw stream；解压成 ReadRecord 序列时还会额外扩张约 4 倍。18 MiB 预算
+    // 恰好分开两种模型：16 MiB reserve + 1 MiB raw 可通过，加 4 MiB 解码扩张
+    // 后必须 fail-closed（内存检查发生在 payload 读取前，无需伪造有效 zstd 数据）。
+    writeU64(archive, kBlockRawSequencesSizeOffset, 1024 * 1024);
+    refreshBlockHeaderChecksum(archive);
+
+    std::istringstream input(archive, std::ios::binary);
+    MaxArchiveReader reader(input, kMaxDefaultBlockBytes, 18 * 1024 * 1024);
+    ASSERT_TRUE(reader.open().has_value());
+    auto result = reader.readBlock();
+
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(result.error().code, ErrorCode::kFormatError);
+    EXPECT_NE(result.error().message.find("memory limit"), std::string::npos);
 }
 
 TEST(MaxArchiveTest, RejectsUnknownMagic) {

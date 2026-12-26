@@ -27,6 +27,8 @@
 #include <utility>
 #include <vector>
 
+#include "output_validation.h"
+
 namespace fqc::commands {
 
 namespace {
@@ -110,21 +112,6 @@ private:
     return std::min(format::kMaxDefaultBlockBytes, (memoryLimitBytes - kMaxEngineReserveBytes) / 8);
 }
 
-[[nodiscard]] auto validateOutput(const std::filesystem::path& inputPath,
-                                  const std::filesystem::path& outputPath,
-                                  bool forceOverwrite) -> VoidResult {
-    if (inputPath.empty() || outputPath.empty()) {
-        return makeVoidError(ErrorCode::kUsageError, "input and output paths are required");
-    }
-    if (inputPath != "-" && outputPath != "-" && inputPath == outputPath) {
-        return makeVoidError(ErrorCode::kUsageError, "input and output paths must differ");
-    }
-    if (!forceOverwrite && outputPath != "-" && std::filesystem::exists(outputPath)) {
-        return makeVoidError(ErrorCode::kIOError, "output already exists: " + outputPath.string());
-    }
-    return {};
-}
-
 [[nodiscard]] auto openOutput(const std::filesystem::path& path)
     -> Result<std::unique_ptr<std::ostream>> {
     if (path == "-") {
@@ -195,7 +182,7 @@ auto MaxRatioEngine::compress(const MaxCompressionRequest& request) -> Result<Op
     if (request.targetBlockBases == 0 || request.maxBlockBytes == 0) {
         return makeError<OperationStats>(ErrorCode::kUsageError, "block size must be positive");
     }
-    FQC_TRY(validateOutput(request.inputPath, request.outputPath, request.forceOverwrite));
+    FQC_TRY(detail::validateOutput(request.inputPath, request.outputPath, request.forceOverwrite));
     FQC_TRY_ASSIGN(input, io::openInputFile(request.inputPath));
     io::FastqParser parser(*input);
 
@@ -249,7 +236,7 @@ auto MaxRatioEngine::compress(const MaxCompressionRequest& request) -> Result<Op
 
 auto MaxRatioEngine::decompress(const MaxDecompressionRequest& request) -> Result<OperationStats> {
     FQC_TRY(validateMemoryLimit(request.memoryLimitBytes));
-    FQC_TRY(validateOutput(request.inputPath, request.outputPath, request.forceOverwrite));
+    FQC_TRY(detail::validateOutput(request.inputPath, request.outputPath, request.forceOverwrite));
     FQC_TRY_ASSIGN(input, io::openInputFile(request.inputPath));
     MaxOutputTransaction outputTransaction(request.outputPath, request.outputPath != "-");
     FQC_TRY_ASSIGN(output, openOutput(outputTransaction.path()));

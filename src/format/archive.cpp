@@ -14,6 +14,7 @@
 #include <string>
 #include <utility>
 
+#include "logical_stream_memory.h"
 #include <xxhash.h>
 #include <zstd.h>
 
@@ -374,6 +375,18 @@ void appendPackedSequence(Bytes& output, std::string_view sequence) {
     return output;
 }
 
+void shrinkCompressedStreamForStorage(Bytes& output, std::size_t rawSize) {
+    // ZSTD_compressBound 对高压缩率流会留下大量 slack；带着 slack 入队会让
+    // reorder/writer 阶段的 RSS 接近未压缩尺寸。只在压缩结果小于已释放的
+    // raw stream 且 slack 超过 payload 25% 时复制：exact < raw 保证拷贝后的
+    // bound + exact 低于该流已经历过的 raw + bound 峰值，不可压缩/小收益输入
+    // 则不付额外拷贝。
+    if (output.size() < rawSize && output.capacity() - output.size() > output.size() / 4) {
+        Bytes exact(output);
+        output.swap(exact);
+    }
+}
+
 [[nodiscard]] auto decompress(std::span<const std::uint8_t> input,
                               std::size_t outputSize) -> Result<Bytes> {
     Bytes output(outputSize);
@@ -573,50 +586,6 @@ struct RawStreamSizes {
         value <= static_cast<std::uint8_t>(DatasetProfile::kPacBioClr);
 }
 
-[[nodiscard]] auto estimateDecompressionPeak(std::size_t rawIds,
-                                             std::size_t ids,
-                                             std::size_t rawSequences,
-                                             std::size_t sequences,
-                                             std::size_t rawQualities,
-                                             std::size_t qualities,
-                                             std::size_t recordCount) -> Result<std::size_t> {
-    // Frame-local peak; the global reserve is counted once by the caller.
-    std::size_t peak = 0;
-    if (recordCount > std::numeric_limits<std::size_t>::max() / (sizeof(ReadRecord) * 2) ||
-        !checkedAdd(peak, recordCount * sizeof(ReadRecord) * 2)) {
-        return makeError<std::size_t>(ErrorCode::kFormatError,
-                                      "FQC v2 frame memory estimate overflow");
-    }
-    for (const auto rawSize : {rawIds, rawSequences, rawQualities}) {
-        // 每路原始流在估算中计入一次（原实现重复调用 checkedAdd 把 raw 计了两遍，
-        // 峰值被系统性高估；修正为单次累计，见 clang-tidy misc-redundant-expression）
-        if (!checkedAdd(peak, rawSize)) {
-            return makeError<std::size_t>(ErrorCode::kFormatError,
-                                          "FQC v2 frame memory estimate overflow");
-        }
-    }
-    // decodeRawStreams 会把原始流复制进 ReadRecord 的字符串：
-    // id/comment 与 quality 各约一倍 raw 大小，序列是 2-bit 打包，解码后约 4 倍。
-    constexpr std::size_t kPackedSequenceExpansion = 4;
-    if (rawSequences > std::numeric_limits<std::size_t>::max() / kPackedSequenceExpansion) {
-        return makeError<std::size_t>(ErrorCode::kFormatError,
-                                      "FQC v2 frame memory estimate overflow");
-    }
-    const std::size_t expandedSequences = rawSequences * kPackedSequenceExpansion;
-    if (!checkedAdd(peak, rawIds) || !checkedAdd(peak, expandedSequences) ||
-        !checkedAdd(peak, rawQualities)) {
-        return makeError<std::size_t>(ErrorCode::kFormatError,
-                                      "FQC v2 frame memory estimate overflow");
-    }
-    for (const auto encodedSize : {ids, sequences, qualities}) {
-        if (!checkedAdd(peak, encodedSize)) {
-            return makeError<std::size_t>(ErrorCode::kFormatError,
-                                          "FQC v2 frame memory estimate overflow");
-        }
-    }
-    return peak;
-}
-
 }  // namespace
 
 auto parseProfile(std::string_view value) -> Result<DatasetProfile> {
@@ -700,33 +669,35 @@ auto compressFrame(std::unique_ptr<EncodedFrame> frame,
     compressed->totalBases = frame->totalBases;
     compressed->checksum = frame->checksum;
 
-    // One stream at a time, releasing the raw stream immediately afterwards:
-    // the resident peak stays at raw x3 + one ZSTD_compressBound scratch
-    // (already covered per-frame by estimateCompressionPeak) instead of
-    // raw x3 + bound x3. ID/sequence stay at kStreamZstdLevel; only quality
-    // uses the caller-configured level.
+    // One stream at a time. The raw stream is released before the exact-size
+    // storage copy, so the copy stays below the raw + compressBound peak this
+    // stream already reached. ID/sequence stay at
+    // kStreamZstdLevel; only quality uses the caller-configured level.
     auto ids = compress(frame->rawIds, kStreamZstdLevel);
     if (!ids) {
         return makeError<std::unique_ptr<CompressedFrame>>(ids.error().code, ids.error().message);
     }
-    compressed->ids = std::move(*ids);
     Bytes().swap(frame->rawIds);
+    shrinkCompressedStreamForStorage(*ids, compressed->rawIdsSize);
+    compressed->ids = std::move(*ids);
 
     auto sequences = compress(frame->rawSequences, kStreamZstdLevel);
     if (!sequences) {
         return makeError<std::unique_ptr<CompressedFrame>>(sequences.error().code,
                                                            sequences.error().message);
     }
-    compressed->sequences = std::move(*sequences);
     Bytes().swap(frame->rawSequences);
+    shrinkCompressedStreamForStorage(*sequences, compressed->rawSequencesSize);
+    compressed->sequences = std::move(*sequences);
 
     auto qualities = compress(frame->rawQualities, qualityZstdLevel);
     if (!qualities) {
         return makeError<std::unique_ptr<CompressedFrame>>(qualities.error().code,
                                                            qualities.error().message);
     }
-    compressed->qualities = std::move(*qualities);
     Bytes().swap(frame->rawQualities);
+    shrinkCompressedStreamForStorage(*qualities, compressed->rawQualitiesSize);
+    compressed->qualities = std::move(*qualities);
 
     return compressed;
 }
@@ -1131,15 +1102,16 @@ auto ArchiveReader::readRawFrame() -> Result<std::optional<RawFrame>> {
         }
     }
 
-    auto peakMemory = estimateDecompressionPeak(static_cast<std::size_t>(*rawIdsSize),
-                                                static_cast<std::size_t>(*idsSize),
-                                                static_cast<std::size_t>(*rawSequencesSize),
-                                                static_cast<std::size_t>(*sequencesSize),
-                                                static_cast<std::size_t>(*rawQualitiesSize),
-                                                static_cast<std::size_t>(*qualitiesSize),
-                                                *recordCount);
+    auto peakMemory = detail::logicalStreamDecodingPeak(static_cast<std::size_t>(*rawIdsSize),
+                                                        static_cast<std::size_t>(*idsSize),
+                                                        static_cast<std::size_t>(*rawSequencesSize),
+                                                        static_cast<std::size_t>(*sequencesSize),
+                                                        static_cast<std::size_t>(*rawQualitiesSize),
+                                                        static_cast<std::size_t>(*qualitiesSize),
+                                                        *recordCount);
     if (!peakMemory) {
-        return makeError<std::optional<RawFrame>>(peakMemory.error());
+        return makeError<std::optional<RawFrame>>(ErrorCode::kFormatError,
+                                                  "FQC v2 frame memory estimate overflow");
     }
     if (*peakMemory > maxFrameBytes_) {
         return makeError<std::optional<RawFrame>>(ErrorCode::kFormatError,

@@ -6,6 +6,7 @@
 
 #include "fqc/common/types.h"
 #include "fqc/format/archive.h"
+#include "fqc/io/bounded_line_reader.h"
 #include "fqc/io/fastq_parser.h"
 #include "fqc/pipeline/chunk_orderer.h"
 #include "fqc/pipeline/frame_accumulator.h"
@@ -25,7 +26,6 @@
 #include <memory>
 #include <mutex>
 #include <optional>
-#include <span>
 #include <stop_token>
 #include <string>
 #include <thread>
@@ -58,19 +58,6 @@ struct ReadyFrame {
     std::unique_ptr<format::CompressedFrame> frame;
 };
 
-/// Reads one raw line, advancing the absolute `offset` past the delimiter.
-/// Trims '\r' like the parser does. Returns false at EOF.
-[[nodiscard]] auto readRawLine(std::istream& input,
-                               std::string& line,
-                               std::uint64_t& offset) -> bool {
-    if (!std::getline(input, line)) {
-        return false;
-    }
-    offset += line.size() + (input.eof() ? 0 : 1);
-    io::trimTrailingCr(line);
-    return true;
-}
-
 }  // namespace
 
 /// 对齐窗口：块边界至多落在下一记录起点前 3 个完整行（跨界记录剩余的
@@ -102,6 +89,25 @@ auto findFirstRecordStart(std::istream& input,
                           std::uint64_t baseOffset,
                           std::size_t maxLineBytes) -> Result<std::optional<std::uint64_t>> {
     std::uint64_t offset = baseOffset;
+    io::BoundedLineReader lineReader(input, maxLineBytes);
+    auto readScanLine = [&](std::string& line, std::uint64_t start) -> Result<bool> {
+        const auto read = lineReader.readLine(line);
+        offset += read.rawBytes;
+        switch (read.status) {
+            case io::BoundedLineStatus::kLine:
+                return true;
+            case io::BoundedLineStatus::kEndOfFile:
+                return false;
+            case io::BoundedLineStatus::kTooLong:
+                return makeError<bool>(ErrorCode::kFormatError,
+                                       "FASTQ line exceeds maximum length near byte offset " +
+                                           std::to_string(start));
+            case io::BoundedLineStatus::kStreamError:
+                return makeError<bool>(ErrorCode::kIOError,
+                                       "input stream read error during FASTQ boundary alignment");
+        }
+        return makeError<bool>(ErrorCode::kInternalError, "unknown bounded line read status");
+    };
 
     // 第一步：行首对齐。baseOffset 落在行中段时 getline 读出的是行尾残段——它属于
     // 上一 worker 正在解析的跨界记录，这里只消费、不当候选；随后重读的下一行是
@@ -110,7 +116,8 @@ auto findFirstRecordStart(std::istream& input,
     std::string first;
     std::uint64_t firstStart = baseOffset;
     std::optional<char> partialFirstChar;
-    if (!readRawLine(input, first, offset)) {
+    FQC_TRY_ASSIGN(hasFirst, readScanLine(first, firstStart));
+    if (!hasFirst) {
         return std::optional<std::uint64_t>{};
     }
     if (baseOffset != 0) {
@@ -123,7 +130,8 @@ auto findFirstRecordStart(std::istream& input,
             partialFirstChar =
                 first.empty() ? std::optional<char>{} : std::optional<char>(first[0]);
             firstStart = offset;
-            if (!readRawLine(input, first, offset)) {
+            FQC_TRY_ASSIGN(hasNextFirst, readScanLine(first, firstStart));
+            if (!hasNextFirst) {
                 return std::optional<std::uint64_t>{};
             }
         }
@@ -137,11 +145,6 @@ auto findFirstRecordStart(std::istream& input,
     std::size_t count = 0;
     bool hitEof = false;
     if (!first.empty()) {
-        if (first.size() > maxLineBytes) {
-            return makeError<std::optional<std::uint64_t>>(
-                ErrorCode::kFormatError,
-                "FASTQ line exceeds maximum length near byte offset " + std::to_string(firstStart));
-        }
         lines[0] = std::move(first);
         starts[0] = firstStart;
         count = 1;
@@ -149,17 +152,13 @@ auto findFirstRecordStart(std::istream& input,
     while (count < kAlignmentWindowLines) {
         const std::uint64_t start = offset;
         std::string next;
-        if (!readRawLine(input, next, offset)) {
+        FQC_TRY_ASSIGN(hasNext, readScanLine(next, start));
+        if (!hasNext) {
             hitEof = true;
             break;
         }
         if (next.empty()) {
             continue;
-        }
-        if (next.size() > maxLineBytes) {
-            return makeError<std::optional<std::uint64_t>>(
-                ErrorCode::kFormatError,
-                "FASTQ line exceeds maximum length near byte offset " + std::to_string(start));
         }
         lines[count] = std::move(next);
         starts[count] = start;
@@ -309,7 +308,7 @@ ParallelParsePipeline::ParallelParsePipeline(std::filesystem::path inputPath,
 // 并行解析管线按帧号维护一个有序窗口（chunk 乱序产出、严格按序提交），
 // 每个阶段的状态机交错是这一不变量所必需，拆分为独立函数反而更难推理。
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-auto ParallelParsePipeline::run(std::span<const ReadRecord> initialRecords,
+auto ParallelParsePipeline::run(std::vector<ReadRecord> initialRecords,
                                 format::ArchiveWriter& writer) -> Result<PipelineStats> {
     MpmcQueue<ParseItem, kDefaultQueueDepth> queue1;
     MpmcQueue<OrderedItem, kDefaultQueueDepth> queue2;
@@ -378,9 +377,9 @@ auto ParallelParsePipeline::run(std::span<const ReadRecord> initialRecords,
             };
 
             if (workerIndex == 0) {
-                for (const auto& record : initialRecords) {
+                for (auto& record : initialRecords) {
                     localLogical += canonicalFastqBytes(record);
-                    if (auto closed = accumulator.append(ReadRecord(record))) {
+                    if (auto closed = accumulator.append(std::move(record))) {
                         if (!pushFrame(ParseItem{0, localId++, false, std::move(*closed)})) {
                             break;
                         }
@@ -389,6 +388,10 @@ auto ParallelParsePipeline::run(std::span<const ReadRecord> initialRecords,
                         break;
                     }
                 }
+                // 与 CompressPipeline 相同：payload 已经移入 accumulator，
+                // vector 外壳不随整个并行 run 常驻；提前退出时这里同样释放
+                // 尚未消费的采样记录。
+                std::vector<ReadRecord>().swap(initialRecords);
             }
 
             const std::uint64_t chunkBegin = sampleEndOffset_ + workerIndex * step;
