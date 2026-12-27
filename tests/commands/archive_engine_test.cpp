@@ -439,6 +439,7 @@ TEST_F(ArchiveEngineTest, VerifyFailsWithoutWritingOutput) {
 TEST_F(ArchiveEngineTest, DerivesFastqLineCapFromMemoryAndReaderFanout) {
     constexpr std::size_t kMiB = 1024 * 1024;
     EXPECT_EQ(maxFastqLineBytesFor(64 * kMiB, 4), 48 * kMiB / 64);
+    EXPECT_EQ(maxFastqLineBytesFor(64 * kMiB, 2), 48 * kMiB / 32);
     EXPECT_EQ(maxFastqLineBytesFor(64 * kMiB, 1), 48 * kMiB / 16);
     EXPECT_EQ(maxFastqLineBytesFor(16ULL * 1024 * kMiB, 4), io::kDefaultMaxFastqLineBytes);
     EXPECT_LE(maxFastqLineBytesFor(64 * kMiB, 64), maxFastqLineBytesFor(64 * kMiB, 4));
@@ -462,6 +463,31 @@ TEST_F(ArchiveEngineTest, RejectsLineAboveMemoryDerivedCapBeforePipeline) {
     EXPECT_EQ(result.error().code, ErrorCode::kFormatError);
     EXPECT_NE(result.error().message.find("exceeds maximum length"), std::string::npos);
     EXPECT_FALSE(std::filesystem::exists(temp_.path() / "long.fqc"));
+}
+
+TEST_F(ArchiveEngineTest, RejectsPairedLineAboveTwoReaderMemoryCap) {
+    // 双端锁步同时持有 primary 与 mate 两个 FastqParser；64 MiB 下按 2 个活跃
+    // reader 推导的单行上限（1.5 MiB）严格低于单 reader 上限（3 MiB）。
+    const auto pairedCap = maxFastqLineBytesFor(64 * 1024 * 1024, 2);
+    const auto singleCap = maxFastqLineBytesFor(64 * 1024 * 1024, 1);
+    ASSERT_LT(pairedCap + 1, singleCap);
+
+    const std::string mateLong = "@pair/2\n" + std::string(pairedCap + 1, 'A') + "\n+\n" +
+        std::string(pairedCap + 1, 'I') + "\n";
+    temp_.writeFile("r1.fastq", "@pair/1\nACGT\n+\nIIII\n");
+    temp_.writeFile("r2.fastq", mateLong);
+
+    ArchiveEngine engine;
+    auto result = engine.compress({.inputPath = temp_.path() / "r1.fastq",
+                                   .matePath = temp_.path() / "r2.fastq",
+                                   .outputPath = temp_.path() / "paired-long.fqc",
+                                   .profile = format::DatasetProfile::kIllumina,
+                                   .memoryLimitBytes = 64 * 1024 * 1024,
+                                   .forceOverwrite = true});
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().code, ErrorCode::kFormatError);
+    EXPECT_NE(result.error().message.find("exceeds maximum length"), std::string::npos);
+    EXPECT_FALSE(std::filesystem::exists(temp_.path() / "paired-long.fqc"));
 }
 
 }  // namespace fqc::commands::test

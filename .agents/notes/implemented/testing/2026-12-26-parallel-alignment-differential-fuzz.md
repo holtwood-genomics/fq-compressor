@@ -19,7 +19,7 @@ Status: implemented
    `\n` / `\r\n` 空行计算，与 parser 的 CRLF 规范化一致。
 2. 用输入首尾字节与长度哈希出一个切分点，构造从该点开始的流并调用
    `findFirstRecordStart`。
-3. 当顺序解析且 encode 全部成功时断言：
+3. 当顺序解析且 encode 全部成功时通过独立于 `NDEBUG` 的 `fuzzCheck`（失败即 `std::abort()`）断言：
    - 对齐结果是首个 `>= split` 的记录起点；若不存在则是 `nullopt`；
    - 从该起点重新解析到 EOF，得到的记录序列等于顺序结果的对应后缀。
 4. 顺序解析或 encode 失败的输入仍执行对齐调用，用于覆盖错误路径的崩溃/UB，但不

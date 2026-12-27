@@ -211,13 +211,18 @@ auto ArchiveEngine::compress(const CompressionRequest& request) -> Result<Operat
 
     // Parallel parsing only engages on uncompressed regular files. Determine
     // the potential reader fan-out before opening the parsers so the per-line
-    // cap is shared by sampling and every pipeline worker.
+    // cap is shared by sampling and every pipeline worker. Paired mode always
+    // runs two active parsers (primary + mate) concurrently in lock-step.
     std::uint64_t inputFileSize = 0;
     if (request.parseWorkers > 0 && !request.paired() && request.inputPath != "-") {
         inputFileSize = uncompressedRegularFileSize(request.inputPath);
     }
-    const auto potentialReaders =
-        inputFileSize > 0 ? std::max(std::size_t{1}, request.parseWorkers) : std::size_t{1};
+    std::size_t potentialReaders = 1;
+    if (request.paired()) {
+        potentialReaders = 2;
+    } else if (inputFileSize > 0) {
+        potentialReaders = std::max(std::size_t{1}, request.parseWorkers);
+    }
     const auto maxLineBytes = maxFastqLineBytesFor(request.memoryLimitBytes, potentialReaders);
 
     FQC_TRY_ASSIGN(primaryStream, io::openInputFile(request.inputPath));

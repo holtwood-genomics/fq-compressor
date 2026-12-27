@@ -15,9 +15,9 @@
 #include "fqc/pipeline/parallel_parse_pipeline.h"
 
 #include <algorithm>
-#include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -28,6 +28,13 @@ namespace {
 // 1 MiB 行上限：与生产 parser 的 64 MiB 上限语义一致，但把单次分配峰值压进
 // libFuzzer 默认 -rss_limit，保证 fuzz 吞吐。
 constexpr std::size_t kFuzzMaxLineBytes = 1U * 1024U * 1024U;
+
+// 差分断言独立于 NDEBUG：即便以 Release 标志构建 fuzz 目标也不会静默失效。
+void fuzzCheck(bool condition) noexcept {
+    if (!condition) {
+        std::abort();
+    }
+}
 
 [[nodiscard]] auto skipBlankLines(std::string_view input, std::size_t offset) -> std::size_t {
     while (offset < input.size()) {
@@ -96,13 +103,13 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     auto aligned = fqc::pipeline::findFirstRecordStart(alignmentStream, split, kFuzzMaxLineBytes);
 
     if (sequentialValid) {
-        assert(aligned.has_value());
+        fuzzCheck(aligned.has_value());
         const auto expected = std::lower_bound(recordStarts.begin(), recordStarts.end(), split);
         if (expected == recordStarts.end()) {
-            assert(!aligned->has_value());
+            fuzzCheck(!aligned->has_value());
         } else {
-            assert(aligned->has_value());
-            assert(**aligned == *expected);
+            fuzzCheck(aligned->has_value());
+            fuzzCheck(**aligned == *expected);
             std::istringstream suffixStream(input);
             suffixStream.seekg(static_cast<std::streamoff>(**aligned));
             fqc::io::FastqParser suffixParser(suffixStream, kFuzzMaxLineBytes);
@@ -110,15 +117,15 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
             std::size_t suffixIndex = expectedIndex;
             while (true) {
                 auto record = suffixParser.readRecord();
-                assert(record.has_value());
+                fuzzCheck(record.has_value());
                 if (!record->has_value()) {
                     break;
                 }
-                assert(suffixIndex < records.size());
-                assert(**record == records[suffixIndex]);
+                fuzzCheck(suffixIndex < records.size());
+                fuzzCheck(**record == records[suffixIndex]);
                 ++suffixIndex;
             }
-            assert(suffixIndex == records.size());
+            fuzzCheck(suffixIndex == records.size());
         }
     }
 

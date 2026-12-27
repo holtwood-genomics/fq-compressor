@@ -22,9 +22,10 @@ maxFastqLineBytes = min(64 MiB,
 ```
 
 系数 16 来自单条记录最多四行、每行 `std::string` 增长最多约 2 倍容量，再留一倍
-余量给采样与帧工作；`activeReaders` 取可能参与并行的 parser 数 K（非普通未压缩
-文件、stdin、双端和 `--parse-workers 0` 均为 1）。默认 16 GiB 下仍被 64 MiB
-封顶，默认行为与归档字节不变；64 MiB/K=4 时上限为 768 KiB。
+余量给采样与帧工作；`activeReaders` 取同时活跃的 parser 数：双端模式为 2（primary +
+mate 锁步），普通未压缩单端文件并行时为 K，非普通未压缩文件、stdin 与
+`--parse-workers 0` 为 1。默认 16 GiB 下仍被 64 MiB 封顶，默认行为与归档字节不变；
+64 MiB 下双端上限为 1.5 MiB，K=4 时上限为 768 KiB。
 
 同一个 `maxLineBytes` 贯穿：
 
@@ -57,4 +58,6 @@ maxFastqLineBytes = min(64 MiB,
 - `ArchiveEngineTest.DerivesFastqLineCapFromMemoryAndReaderFanout` 固定公式边界。
 - `ArchiveEngineTest.RejectsLineAboveMemoryDerivedCapBeforePipeline` 验证 64 MiB /
   K=4 下超限行在采样阶段以 `kFormatError` 失败且不产生输出。
-- `clang-debug` / `clang-asan` / `clang-tsan`：22/22 通过；`clang-fuzz` 构建通过。
+- `ArchiveEngineTest.RejectsPairedLineAboveTwoReaderMemoryCap` 验证 64 MiB 双端模式按
+  2 个活跃 reader 收紧到 1.5 MiB（低于单 reader 3 MiB），mate 超限行直接失败且不产生输出。
+- `clang-debug` / `clang-asan` / `clang-tsan` / `clang-release`：22/22 通过；`clang-fuzz` 构建通过。

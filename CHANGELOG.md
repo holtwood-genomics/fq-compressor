@@ -14,9 +14,10 @@
 - **fqc-max/v1 读取端加固**：块头两处 reserved 字段非零即 fail-closed；单块内存
   估算计入解码后的字符串载荷、packed sequence 4× 展开与 fqzcomp quality 临时副本。
   详见 `.agents/notes/implemented/bug-fix/2026-12-26-max-reader-memory-and-header-hardening.md`。
-- **FASTQ 单行上限与 `--memory-limit` 联动**：按非预留预算和潜在 reader 数推导
-  单行上限，采样、顺序/并行 worker 与 max-ratio parser 共用同一值；默认 16 GiB
-  仍被 64 MiB 封顶，64 MiB/K=4 下收紧为 768 KiB。详见
+- **FASTQ 单行上限与 `--memory-limit` 联动**：按非预留预算和潜在活跃 reader 数推导
+  单行上限（双端按 primary + mate = 2），采样、顺序/并行 worker 与 max-ratio parser
+  共用同一值；默认 16 GiB 仍被 64 MiB 封顶，64 MiB 下双端/K=4 分别收紧为 1.5 MiB /
+  768 KiB。详见
   `.agents/notes/implemented/bug-fix/2026-12-26-memory-limit-linked-line-cap.md`。
 
 ### 性能
