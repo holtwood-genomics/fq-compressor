@@ -27,7 +27,7 @@ v1 兼容、索引、随机访问、全局 read 重排序、第二套并行引�
 
 ```text
 压缩路径（未压缩普通文件，阶段 H）：
-  主线程    FASTQ 采样 -> profile 判定 -> 打开输出
+  主线程    --profile auto 时 FASTQ 采样 -> profile 判定 -> 打开输出（显式 --profile 直接跳过采样）
   parser×K  按字节块切分，边界对齐到完整记录，帧标记 (chunkId, localId) --[有界 MPMC 队列]-->
   encoder   N 个 worker 并行：2-bit 打包 + measure + 逻辑校验和 + zstd×3（N=min(K,4)，CPU 密集，乱序完成）--[有界 MPMC 队列]-->
   writer    ChunkOrderer 按 (chunk, local) 字典序提交 -> 帧头拼装 + 写盘（纯 I/O）
@@ -136,8 +136,9 @@ N 个 encoder worker 并行编码并压缩（2-bit 打包 + measure + 逻辑校�
 `N=min(K,4)`，CPU 密集、乱序完成），writer 拼装帧头并写盘（纯 I/O）。parser 与 encoder
 的并行度不再绑定，避免提高字节块切分度数时同步放大 CPU 编码线程。两条有界 MPMC 队列解耦三段；源端提交帧前
 必须取得 in-flight credit，writer 按序提交后归还 credit，因此保序等待区也纳入同一个在途窗口。
-encoder 状态帧内局部，worker 间无需共享可变状态。profile 采样在主线程先于流水线完成，
-采样记录作为 worker 0（并行路径）或顺序 reader 的累积器种子。
+encoder 状态帧内局部，worker 间无需共享可变状态。仅 `--profile auto` 会在主线程先于流水线
+完成采样，采样记录作为 worker 0（并行路径）或顺序 reader 的累积器种子；显式指定 `--profile`
+时跳过主线程采样，直接从字节 0 启动流水线。
 
 解压路径（阶段 G 起）是压缩路径的镜像：reader 线程用 `ArchiveReader::readRawFrame` 做纯 I/O
 读帧（帧头 + 载荷 + 内存预检，每帧带递增帧 id），N 个 decoder worker 并行 `decodeRawFrame`

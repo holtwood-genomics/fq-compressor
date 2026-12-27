@@ -117,10 +117,10 @@ auto CompressPipeline::run(std::istream& primary,
         std::uint64_t parseNs = 0;
         std::uint64_t pushNs = 0;
         runGuarded("compress reader", stopSource, firstError, errorMutex, [&] {
-            io::FastqParser parser(primary, maxLineBytes_);
+            io::FastqParser parser(primary, maxLineBytes_, io::LineBufferMode::kBuffered);
             std::optional<io::FastqParser> mateParser;
             if (mate != nullptr) {
-                mateParser.emplace(*mate, maxLineBytes_);
+                mateParser.emplace(*mate, maxLineBytes_, io::LineBufferMode::kBuffered);
             }
 
             std::uint64_t frameId = 0;

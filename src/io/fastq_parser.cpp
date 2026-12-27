@@ -9,8 +9,8 @@
 
 namespace fqc::io {
 
-FastqParser::FastqParser(std::istream& stream, std::size_t maxLineBytes)
-    : maxLineBytes_(maxLineBytes), lineReader_(stream, maxLineBytes) {}
+FastqParser::FastqParser(std::istream& stream, std::size_t maxLineBytes, LineBufferMode bufferMode)
+    : maxLineBytes_(maxLineBytes), lineReader_(stream, maxLineBytes, bufferMode) {}
 
 auto FastqParser::readRecord() -> Result<std::optional<ReadRecord>> {
     if (eof_) {

@@ -192,6 +192,57 @@ void logDecompressionObservability(const pipeline::DecompressStats& stats) {
                     (memoryLimitBytes - format::kCodecMemoryReserveBytes) / 8);
 }
 
+struct ProfileSample {
+    std::vector<ReadRecord> records;
+    std::size_t heldBytes = 0;
+    std::uint64_t endOffset = 0;
+    format::DatasetProfile profile = format::DatasetProfile::kIllumina;
+};
+
+[[nodiscard]] auto sampleForAutoProfile(std::istream& primaryStream,
+                                        std::istream* mateStream,
+                                        std::size_t memoryLimitBytes,
+                                        std::size_t maxLineBytes) -> Result<ProfileSample> {
+    io::FastqParser primary(primaryStream, maxLineBytes);
+    std::optional<io::FastqParser> mate;
+    if (mateStream != nullptr) {
+        mate.emplace(*mateStream, maxLineBytes);
+    }
+
+    ProfileSample result;
+    const auto sampleBudget = sampleBudgetBytes(memoryLimitBytes);
+    while (result.records.size() < kProfileSampleMaxRecords) {
+        FQC_TRY_ASSIGN(pair, io::readRecordPair(primary, mate ? &*mate : nullptr));
+        if (!pair.has_value()) {
+            break;
+        }
+        // 采样随后按值移交给流水线并逐条 move 进帧累积器；但它在 drain 前仍可能
+        // 与已关闭帧同峰存在，因此按实际持有字节限流并计入预算。必须先加入再
+        // 判断是否超预算：readRecordPair 已经消费了输入，消费后丢弃会让
+        // 并行路径从采样终点继续时少一对记录。允许最后一对越过预算，随后
+        // 的显式检查会保证它没有越过整个可用内存。
+        result.heldBytes += recordHeldBytes(pair->first);
+        result.records.push_back(std::move(pair->first));
+        if (pair->second) {
+            result.heldBytes += recordHeldBytes(*pair->second);
+            result.records.push_back(std::move(*pair->second));
+        }
+        if (result.heldBytes >= sampleBudget) {
+            break;
+        }
+    }
+
+    if (result.heldBytes >= memoryLimitBytes - format::kCodecMemoryReserveBytes) {
+        return makeError<ProfileSample>(ErrorCode::kUsageError,
+                                        "profile sample exceeds the memory budget");
+    }
+
+    FQC_TRY_ASSIGN(detected, detectProfile(result.records));
+    result.profile = detected;
+    result.endOffset = primary.bytesConsumed();
+    return result;
+}
+
 }  // namespace
 
 auto ArchiveEngine::compress(const CompressionRequest& request) -> Result<OperationStats> {
@@ -225,58 +276,52 @@ auto ArchiveEngine::compress(const CompressionRequest& request) -> Result<Operat
     }
     const auto maxLineBytes = maxFastqLineBytesFor(request.memoryLimitBytes, potentialReaders);
 
-    FQC_TRY_ASSIGN(primaryStream, io::openInputFile(request.inputPath));
-    io::FastqParser primary(*primaryStream, maxLineBytes);
+    std::unique_ptr<std::istream> primaryStream;
     std::unique_ptr<std::istream> mateStreamPtr;
-    std::optional<io::FastqParser> mate;
-    if (request.paired()) {
-        FQC_TRY_ASSIGN(mateStream, io::openInputFile(request.matePath));
-        mateStreamPtr = std::move(mateStream);
-        mate.emplace(*mateStreamPtr, maxLineBytes);
-    }
+    ProfileSample sample;
 
-    std::vector<ReadRecord> sample;
-    const auto sampleBudget = sampleBudgetBytes(request.memoryLimitBytes);
-    std::size_t sampleBytes = 0;
-    while (sample.size() < kProfileSampleMaxRecords) {
-        FQC_TRY_ASSIGN(pair, io::readRecordPair(primary, mate ? &*mate : nullptr));
-        if (!pair.has_value()) {
-            break;
+    if (request.profile.has_value()) {
+        // 显式指定 profile 时跳过主线程采样：避免在并行流水线启动前串行读入
+        // 最多 5 万条记录 / 512 MiB（长读小文件此前会被采样整份吞掉，并行解析
+        // 根本无法触发，且平白增加主线程常驻内存与延迟）。
+        sample.profile = *request.profile;
+        if (inputFileSize == 0) {
+            FQC_TRY_ASSIGN(openedPrimary, io::openInputFile(request.inputPath));
+            primaryStream = std::move(openedPrimary);
+            if (request.paired()) {
+                FQC_TRY_ASSIGN(openedMate, io::openInputFile(request.matePath));
+                mateStreamPtr = std::move(openedMate);
+            }
         }
-        // 采样随后按值移交给流水线并逐条 move 进帧累积器；但它在 drain 前仍可能
-        // 与已关闭帧同峰存在，因此按实际持有字节限流并计入预算。必须先加入再
-        // 判断是否超预算：readRecordPair 已经消费了输入，消费后丢弃会让
-        // 并行路径从采样终点继续时少一对记录。允许最后一对越过预算，随后
-        // 的显式检查会保证它没有越过整个可用内存。
-        sampleBytes += recordHeldBytes(pair->first);
-        sample.push_back(std::move(pair->first));
-        if (pair->second) {
-            sampleBytes += recordHeldBytes(*pair->second);
-            sample.push_back(std::move(*pair->second));
+    } else {
+        FQC_TRY_ASSIGN(openedPrimary, io::openInputFile(request.inputPath));
+        primaryStream = std::move(openedPrimary);
+        if (request.paired()) {
+            FQC_TRY_ASSIGN(openedMate, io::openInputFile(request.matePath));
+            mateStreamPtr = std::move(openedMate);
         }
-        if (sampleBytes >= sampleBudget) {
-            break;
-        }
+        FQC_TRY_ASSIGN(sampled,
+                       sampleForAutoProfile(*primaryStream,
+                                            mateStreamPtr ? mateStreamPtr.get() : nullptr,
+                                            request.memoryLimitBytes,
+                                            maxLineBytes));
+        sample = std::move(sampled);
     }
-
-    if (sampleBytes >= request.memoryLimitBytes - format::kCodecMemoryReserveBytes) {
-        return makeError<OperationStats>(ErrorCode::kUsageError,
-                                         "profile sample exceeds the memory budget");
-    }
-
-    FQC_TRY_ASSIGN(resolvedProfile,
-                   request.profile.has_value() ? Result<format::DatasetProfile>(*request.profile)
-                                               : detectProfile(sample));
 
     detail::OutputTransaction outputTransaction(request.outputPath, request.outputPath != "-");
     FQC_TRY_ASSIGN(output, detail::openOutput(outputTransaction.path()));
 
     // Parallel parsing: uncompressed regular file, workers > 0. gzip is a pure
     // inflate stream, stdin is not seekable, paired lock-step does not
-    // parallelize. Parsing resumes at the sample's exact byte offset.
-    // Profile sampling may already consume a small file completely. There is
-    // no suffix to split in that case, so avoid starting empty parser chunks.
-    const bool parallel = inputFileSize > primary.bytesConsumed();
+    // parallelize. Parsing resumes at the sample's exact byte offset (0 when
+    // profile was given explicitly). Profile sampling may already consume a
+    // small file completely; there is no suffix to split in that case, so avoid
+    // starting empty parser chunks.
+    const bool parallel = inputFileSize > sample.endOffset;
+    if (parallel) {
+        // 并行 parser 各自打开独立 ifstream，释放采样阶段持有的句柄与缓冲。
+        primaryStream.reset();
+    }
     const auto encoderWorkers = parallel
         ? std::min(request.parseWorkers,
                    pipeline::ParallelParsePipeline::kDefaultEncoderParallelism)
@@ -287,11 +332,11 @@ auto ArchiveEngine::compress(const CompressionRequest& request) -> Result<Operat
         ? pipeline::ParallelParsePipeline::maxResidentFrames(request.parseWorkers)
         : pipeline::CompressPipeline::maxResidentFrames(encoderWorkers);
     const auto maxFrameBytes =
-        maxFrameBytesFor(request.memoryLimitBytes, bufferedFrames, sampleBytes);
+        maxFrameBytesFor(request.memoryLimitBytes, bufferedFrames, sample.heldBytes);
     const auto targetFrameBytes = targetFrameBytesFor(request.targetFrameBytes, maxFrameBytes);
 
     format::ArchiveWriter writer(*output,
-                                 {.profile = resolvedProfile,
+                                 {.profile = sample.profile,
                                   .paired = request.paired(),
                                   .maxFrameBytes = maxFrameBytes,
                                   .memoryLimitBytes = request.memoryLimitBytes,
@@ -302,10 +347,10 @@ auto ArchiveEngine::compress(const CompressionRequest& request) -> Result<Operat
         const pipeline::ParallelParsePipeline parallelEngine(request.inputPath,
                                                              inputFileSize,
                                                              targetFrameBytes,
-                                                             primary.bytesConsumed(),
+                                                             sample.endOffset,
                                                              request.parseWorkers,
                                                              maxLineBytes);
-        pipelineResult = parallelEngine.run(std::move(sample), writer);
+        pipelineResult = parallelEngine.run(std::move(sample.records), writer);
     } else {
         const pipeline::CompressPipeline pipelineEngine(
             targetFrameBytes,
@@ -313,7 +358,8 @@ auto ArchiveEngine::compress(const CompressionRequest& request) -> Result<Operat
             pipeline::CompressPipeline::kDefaultEncoderParallelism,
             maxLineBytes);
         std::istream* mateStream = mateStreamPtr ? mateStreamPtr.get() : nullptr;
-        pipelineResult = pipelineEngine.run(*primaryStream, mateStream, std::move(sample), writer);
+        pipelineResult =
+            pipelineEngine.run(*primaryStream, mateStream, std::move(sample.records), writer);
     }
     FQC_TRY_ASSIGN(pipelineStats, std::move(pipelineResult));
     logCompressionObservability(pipelineStats);

@@ -299,4 +299,147 @@ TEST(FastqParserTest, AcceptsLongLineBelowLimitAcrossChunkBoundary) {
     EXPECT_EQ((*result)->sequence, sequence);
 }
 
+TEST(FastqParserTest, BufferedModeMatchesUnbufferedOnMixedRecordsAndNoTrailingNewline) {
+    const std::string payload = "\r\n@r1 comment\r\nACGT\r\n+\r\nIIII\r\n\n@r2 \nTGCA\n+\nJJJJ";
+    std::istringstream unbufferedStream(payload);
+    std::istringstream bufferedStream(payload);
+    FastqParser unbuffered(
+        unbufferedStream, kDefaultMaxFastqLineBytes, LineBufferMode::kUnbuffered);
+    FastqParser buffered(bufferedStream, kDefaultMaxFastqLineBytes, LineBufferMode::kBuffered);
+
+    while (true) {
+        auto expected = unbuffered.readRecord();
+        auto actual = buffered.readRecord();
+        ASSERT_TRUE(expected.has_value());
+        ASSERT_TRUE(actual.has_value());
+        EXPECT_EQ(actual->has_value(), expected->has_value());
+        EXPECT_EQ(buffered.bytesConsumed(), unbuffered.bytesConsumed());
+        if (!expected->has_value()) {
+            break;
+        }
+        EXPECT_EQ(**actual, **expected);
+    }
+}
+
+TEST(FastqParserTest, BufferedModeNormalizesCrlfAcrossChunkBoundary) {
+    // 精确构造使 header 后的 sequence 行尾 '\r' 落在第 65536 字节（chunk 末），
+    // '\n' 落在下一次 refill 的第 0 字节，验证跨块 CRLF 规范化与字节记账。
+    const std::string header = "@r1\n";
+    const std::size_t seqLen = kBoundedLineChunkBytes - header.size() - 1U;
+    const std::string seq(seqLen, 'A');
+    const std::string qual(seqLen, 'I');
+    const std::string payload = header + seq + "\r\n+\r\n" + qual + "\r\n";
+
+    std::istringstream input(payload);
+    FastqParser parser(input, /*maxLineBytes=*/100 * 1024, LineBufferMode::kBuffered);
+
+    auto record = parser.readRecord();
+    ASSERT_TRUE(record.has_value()) << record.error().message;
+    ASSERT_TRUE(record->has_value());
+    EXPECT_EQ((*record)->sequence, seq);
+    EXPECT_EQ((*record)->quality, qual);
+    EXPECT_EQ(parser.bytesConsumed(), payload.size());
+
+    auto eof = parser.readRecord();
+    ASSERT_TRUE(eof.has_value());
+    EXPECT_FALSE(eof->has_value());
+}
+
+TEST(FastqParserTest, BufferedModeOversizedLineDrainsExactBytesAndStopsBeforeNextLine) {
+    // 跨 64 KiB 缓冲边界的超长行在 buffered 模式下同样准确排空当前物理行，
+    // 字节记账精确，且下一次 readLine 从下一物理行开头继续。
+    const std::string sequence(80 * 1024, 'A');
+    const std::string payload =
+        "@r1\n" + sequence + "\n+\n" + std::string(sequence.size(), 'I') + "\n";
+    std::istringstream input(payload);
+    BoundedLineReader reader(input, /*maxLineBytes=*/32, LineBufferMode::kBuffered);
+
+    std::string line;
+    const auto first = reader.readLine(line);
+    EXPECT_EQ(first.status, BoundedLineStatus::kLine);
+    EXPECT_EQ(line, "@r1");
+    EXPECT_EQ(first.rawBytes, 4U);
+
+    const auto second = reader.readLine(line);
+    EXPECT_EQ(second.status, BoundedLineStatus::kTooLong);
+    EXPECT_EQ(second.rawBytes, sequence.size() + 1U);
+
+    const auto third = reader.readLine(line);
+    EXPECT_EQ(third.status, BoundedLineStatus::kLine);
+    EXPECT_EQ(line, "+");
+    EXPECT_EQ(third.rawBytes, 2U);
+}
+
+TEST(FastqParserTest, BufferedModeReportsIOErrorWhenMidReadUnderflowThrows) {
+    // 前缀短于 64 KiB 时，stream_.read 在同一次批量读取内触发下一次 underflow()
+    // 抛错置 badbit；buffered 模式必须立即 fail-closed 报 kIOError，不能折叠成 EOF。
+    struct PrefixThenThrowBuf : std::streambuf {
+        explicit PrefixThenThrowBuf(std::string prefix) : data_(std::move(prefix)) {}
+
+        int_type underflow() override {
+            if (!served_) {
+                served_ = true;
+                setg(data_.data(), data_.data(), data_.data() + data_.size());
+                return traits_type::to_int_type(*gptr());
+            }
+            throw std::runtime_error("simulated mid-stream I/O error");
+        }
+
+        std::string data_;
+        bool served_ = false;
+    };
+
+    PrefixThenThrowBuf buf("@r1\nACGT\n+\nIIII\n");
+    std::istream stream(&buf);
+    FastqParser parser(stream, kDefaultMaxFastqLineBytes, LineBufferMode::kBuffered);
+
+    auto first = parser.readRecord();
+    ASSERT_FALSE(first.has_value());
+    EXPECT_EQ(first.error().code, ErrorCode::kIOError);
+}
+
+TEST(FastqParserTest, BufferedModeReportsIOErrorAfterFullChunkRead) {
+    // 模拟 gzip 跨块后损坏：首个 64 KiB 完整读块正常产出记录，下一次 refill
+    // 触发底层抛错置 badbit；buffered 模式在耗尽首块后必须返回 kIOError 而非 EOF。
+    struct ChunkThenThrowBuf : std::streambuf {
+        explicit ChunkThenThrowBuf(std::string chunk) : data_(std::move(chunk)) {}
+
+        int_type underflow() override {
+            if (!served_) {
+                served_ = true;
+                setg(data_.data(), data_.data(), data_.data() + data_.size());
+                return traits_type::to_int_type(*gptr());
+            }
+            throw std::runtime_error("simulated second-chunk I/O error");
+        }
+
+        std::string data_;
+        bool served_ = false;
+    };
+
+    // 恰好填满 64 KiB 的整数条合法记录（每条 16 字节，4096 条 = 65536 字节）。
+    const std::string oneRecord = "@r1\nACGT\n+\nIIII\n";
+    constexpr std::size_t kCount = kBoundedLineChunkBytes / 16U;
+    std::string fullChunk;
+    fullChunk.reserve(kBoundedLineChunkBytes);
+    for (std::size_t i = 0; i < kCount; ++i) {
+        fullChunk += oneRecord;
+    }
+    ASSERT_EQ(fullChunk.size(), kBoundedLineChunkBytes);
+
+    ChunkThenThrowBuf buf(std::move(fullChunk));
+    std::istream stream(&buf);
+    FastqParser parser(stream, kDefaultMaxFastqLineBytes, LineBufferMode::kBuffered);
+
+    for (std::size_t i = 0; i < kCount; ++i) {
+        auto record = parser.readRecord();
+        ASSERT_TRUE(record.has_value()) << "at record " << i;
+        ASSERT_TRUE(record->has_value()) << "at record " << i;
+    }
+
+    auto next = parser.readRecord();
+    ASSERT_FALSE(next.has_value());
+    EXPECT_EQ(next.error().code, ErrorCode::kIOError);
+}
+
 }  // namespace fqc::io::test

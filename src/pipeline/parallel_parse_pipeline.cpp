@@ -452,29 +452,33 @@ auto ParallelParsePipeline::run(std::vector<ReadRecord> initialRecords,
                         stopSource.request_stop();
                     }
                 }
-                const std::uint64_t parseBase = recordStart;
-                io::FastqParser parser(file, maxLineBytes_);
-                // Parse every record that STARTS inside [chunkBegin, chunkEnd);
-                // a record straddling the boundary belongs to this worker,
-                // the next worker's alignment skips it.
-                while (file && recordStart < chunkEnd && !stopToken.stop_requested()) {
-                    const auto parseStart = Clock::now();
-                    auto record = parser.readRecord();
-                    parseNs += nanosSince(parseStart);
-                    if (!record) {
-                        recordError(record.error());
-                        stopSource.request_stop();
-                        break;
-                    }
-                    if (!record->has_value()) {
-                        break;  // EOF (last chunk)
-                    }
-                    recordStart = parseBase + parser.bytesConsumed();
-                    localLogical += canonicalFastqBytes(**record);
-                    if (auto closed = accumulator.append(std::move(**record))) {
-                        if (!pushFrame(
-                                ParseItem{workerIndex, localId++, false, std::move(*closed), {}})) {
+                if (file) {
+                    const std::uint64_t parseBase = recordStart;
+                    io::FastqParser parser(file, maxLineBytes_, io::LineBufferMode::kBuffered);
+                    // Parse every record that STARTS inside [chunkBegin, chunkEnd);
+                    // a record straddling the boundary belongs to this worker,
+                    // the next worker's alignment skips it. Do NOT test `file`
+                    // in the loop guard: buffered read-ahead reaches EOF on
+                    // `file` while valid records still sit in parser's buffer.
+                    while (recordStart < chunkEnd && !stopToken.stop_requested()) {
+                        const auto parseStart = Clock::now();
+                        auto record = parser.readRecord();
+                        parseNs += nanosSince(parseStart);
+                        if (!record) {
+                            recordError(record.error());
+                            stopSource.request_stop();
                             break;
+                        }
+                        if (!record->has_value()) {
+                            break;  // EOF (last chunk)
+                        }
+                        recordStart = parseBase + parser.bytesConsumed();
+                        localLogical += canonicalFastqBytes(**record);
+                        if (auto closed = accumulator.append(std::move(**record))) {
+                            if (!pushFrame(ParseItem{
+                                    workerIndex, localId++, false, std::move(*closed), {}})) {
+                                break;
+                            }
                         }
                     }
                 }

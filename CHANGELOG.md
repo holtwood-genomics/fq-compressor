@@ -22,6 +22,19 @@
 
 ### 性能
 
+- **前向解析切换批量缓冲扫描（`kBuffered`）与显式 profile 跳过采样**：
+  - `BoundedLineReader` 新增 `LineBufferMode::kBuffered`，复用已有 64 KiB 缓冲以
+    `read() + std::memchr` 替代 libc++ 逐字节 `istream::getline`，接入压缩、并行
+    解析与 max-ratio 三条前向解析路径（对齐扫描与 `auto` 采样保持 `kUnbuffered`）。
+    128 MiB realistic 同窗口 A/B（`--profile auto`，归档逐字节一致）：顺序路径
+    +40.1%（207.5 → 290.7 MiB/s），并行 K=4 +15.0%（335.6 → 385.9 MiB/s）。
+  - 显式指定 `--profile` 时跳过主线程采样，直接从字节 0 启动流水线，消除长读小文件
+    被采样整份吞掉而无法触发并行解析的问题。256 MiB realistic × 5 同窗口 A/B（两项
+    叠加）：Illumina 364.20 → 440.87 MiB/s（+21.1%），ONT 328.20 → 853.33 MiB/s
+    （+160.0% / 2.60×），压缩比与 round-trip 逐字节一致。
+  详见 `.agents/notes/implemented/architecture/2026-12-27-buffered-bounded-line-reader.md`
+  与 `.agents/notes/implemented/architecture/2026-12-27-skip-sampling-for-explicit-profile.md`。
+
 - **压缩常驻内存下降**：高压缩率 zstd payload 入队前回收 `ZSTD_compressBound`
   冗余 capacity；profile sample 改为按值移交并逐条 move 消费，不再深拷贝第二份。
   realistic A/B 中，capacity 修复使 compress maxRSS 下降约 5–9%；在其基础上

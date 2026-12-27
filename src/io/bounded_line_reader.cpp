@@ -4,12 +4,20 @@
 
 #include "fqc/io/bounded_line_reader.h"
 
+#include <cstring>
 #include <istream>
 #include <limits>
 
 namespace fqc::io {
 
 auto BoundedLineReader::readLine(std::string& line) -> BoundedLineResult {
+    if (mode_ == LineBufferMode::kBuffered) {
+        return readLineBuffered(line);
+    }
+    return readLineUnbuffered(line);
+}
+
+auto BoundedLineReader::readLineUnbuffered(std::string& line) -> BoundedLineResult {
     line.clear();
     std::uint64_t rawBytes = 0;
     bool readAny = false;
@@ -51,6 +59,95 @@ auto BoundedLineReader::readLine(std::string& line) -> BoundedLineResult {
         }
         // 未遇到分隔符且未到 EOF：缓冲区满，清除 failbit 后继续下一块。
         stream_.clear();
+    }
+
+    if (!readAny && rawBytes == 0) {
+        return {.status = BoundedLineStatus::kEndOfFile, .rawBytes = rawBytes};
+    }
+
+    trimTrailingCr(line);
+    return {.status = BoundedLineStatus::kLine, .rawBytes = rawBytes};
+}
+
+auto BoundedLineReader::refillBuffered() -> RefillStatus {
+    // badbit 必须优先于 eofbit 检查：上一批部分读可能既产出有效前缀又置 badbit，
+    // 前缀消费完后下一次 refill 必须显式报 kError，不能把硬错误折叠成 EOF。
+    if (stream_.bad()) {
+        return RefillStatus::kError;
+    }
+    if (stream_.eof()) {
+        return RefillStatus::kEof;
+    }
+    stream_.read(chunk_.data(), static_cast<std::streamsize>(chunk_.size()));
+    bufEnd_ = static_cast<std::size_t>(stream_.gcount());
+    bufPos_ = 0;
+    if (bufEnd_ > 0) {
+        return RefillStatus::kData;
+    }
+    return stream_.bad() ? RefillStatus::kError : RefillStatus::kEof;
+}
+
+void BoundedLineReader::drainBufferedLine(std::uint64_t& rawBytes) {
+    while (true) {
+        if (bufPos_ == bufEnd_ && refillBuffered() != RefillStatus::kData) {
+            return;
+        }
+        const auto* start = chunk_.data() + bufPos_;
+        const auto avail = bufEnd_ - bufPos_;
+        const auto* newline = static_cast<const char*>(std::memchr(start, '\n', avail));
+        if (newline != nullptr) {
+            const auto consumed = static_cast<std::size_t>(newline - start) + 1U;
+            bufPos_ += consumed;
+            rawBytes += static_cast<std::uint64_t>(consumed);
+            return;
+        }
+        bufPos_ = bufEnd_;
+        rawBytes += static_cast<std::uint64_t>(avail);
+    }
+}
+
+auto BoundedLineReader::readLineBuffered(std::string& line) -> BoundedLineResult {
+    line.clear();
+    std::uint64_t rawBytes = 0;
+    bool readAny = false;
+
+    while (true) {
+        if (bufPos_ == bufEnd_) {
+            const auto refilled = refillBuffered();
+            if (refilled == RefillStatus::kError) {
+                return {.status = BoundedLineStatus::kStreamError, .rawBytes = rawBytes};
+            }
+            if (refilled == RefillStatus::kEof) {
+                break;
+            }
+        }
+
+        const auto* start = chunk_.data() + bufPos_;
+        const auto avail = bufEnd_ - bufPos_;
+        const auto* newline = static_cast<const char*>(std::memchr(start, '\n', avail));
+        if (newline != nullptr) {
+            const auto contentBytes = static_cast<std::size_t>(newline - start);
+            const auto consumed = contentBytes + 1U;
+            bufPos_ += consumed;
+            rawBytes += static_cast<std::uint64_t>(consumed);
+            if (line.size() + contentBytes > maxLineBytes_) {
+                return {.status = BoundedLineStatus::kTooLong, .rawBytes = rawBytes};
+            }
+            if (contentBytes > 0) {
+                line.append(start, contentBytes);
+            }
+            trimTrailingCr(line);
+            return {.status = BoundedLineStatus::kLine, .rawBytes = rawBytes};
+        }
+
+        bufPos_ = bufEnd_;
+        rawBytes += static_cast<std::uint64_t>(avail);
+        if (line.size() + avail > maxLineBytes_) {
+            drainBufferedLine(rawBytes);
+            return {.status = BoundedLineStatus::kTooLong, .rawBytes = rawBytes};
+        }
+        line.append(start, avail);
+        readAny = true;
     }
 
     if (!readAny && rawBytes == 0) {

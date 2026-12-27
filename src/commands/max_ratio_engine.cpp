@@ -95,7 +95,8 @@ auto MaxRatioEngine::compress(const MaxCompressionRequest& request) -> Result<Op
     }
     FQC_TRY(detail::validateOutput(request.inputPath, request.outputPath, request.forceOverwrite));
     FQC_TRY_ASSIGN(input, io::openInputFile(request.inputPath));
-    io::FastqParser parser(*input, maxFastqLineBytesFor(request.memoryLimitBytes, 1));
+    io::FastqParser parser(
+        *input, maxFastqLineBytesFor(request.memoryLimitBytes, 1), io::LineBufferMode::kBuffered);
 
     std::uint64_t logicalBytes = 0;
     auto firstBlock = readNextBlock(parser, request.targetBlockBases, logicalBytes);

@@ -442,7 +442,7 @@ $fqc compress   -i R1.fastq.gz -2 R2.fastq.gz -o paired.fqc <span class="c"># �
 
       <section class="section cat-architecture" id="arch-profile" data-cat="architecture">
         <h3><span class="kicker">Profile</span>Profile 判定</h3>
-        <p><code>auto</code> 模式最多采样 50,000 条记录或 512 MiB 持有字节，且不超过可用操作预算的八分之一。采样按值移交给流水线并逐条 move 进帧累积器；尚未 drain 的部分仍计入内存预算。</p>
+        <p><code>auto</code> 模式最多采样 50,000 条记录或 512 MiB 持有字节，且不超过可用操作预算的八分之一；显式指定 <code>--profile</code> 时跳过主线程采样，直接从字节 0 启动流水线。采样按值移交给流水线并逐条 move 进帧累积器；尚未 drain 的部分仍计入内存预算。</p>
         <div class="table-wrap">
           <table>
             <thead>

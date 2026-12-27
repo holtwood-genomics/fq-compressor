@@ -112,7 +112,10 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
             fuzzCheck(**aligned == *expected);
             std::istringstream suffixStream(input);
             suffixStream.seekg(static_cast<std::streamoff>(**aligned));
-            fqc::io::FastqParser suffixParser(suffixStream, kFuzzMaxLineBytes);
+            // 后缀解析刻意使用 kBuffered，与前面顺序解析的 kUnbuffered 交叉差分，
+            // 保证两种缓冲模式在任意有效输入上逐记录完全等价。
+            fqc::io::FastqParser suffixParser(
+                suffixStream, kFuzzMaxLineBytes, fqc::io::LineBufferMode::kBuffered);
             const auto expectedIndex = static_cast<std::size_t>(expected - recordStarts.begin());
             std::size_t suffixIndex = expectedIndex;
             while (true) {

@@ -266,10 +266,10 @@ TEST_F(ArchiveEngineTest, RoundTripsHeaderWithTrailingSpaceByteIdentically) {
     EXPECT_EQ(temp_.readFile("ts.out.fastq"), input);
 }
 
-// The 64 MiB sample budget stops the profile sample before EOF. The sample
-// boundary must not consume a record and then discard it: the pipeline resumes
-// at the last record actually retained. This input is large enough to cross the
-// held-bytes sample budget with 150 bp records.
+// The 64 MiB sample budget stops the profile sample before EOF (auto profile).
+// The sample boundary must not consume a record and then discard it: the
+// pipeline resumes at the last record actually retained. This input is large
+// enough to cross the held-bytes sample budget with 150 bp records.
 TEST_F(ArchiveEngineTest, SampleBoundaryPreservesAllRecordsAt64MiB) {
     constexpr int kRecordCount = 20'000;
     const std::string input = makeShortFastq(kRecordCount);
@@ -279,10 +279,11 @@ TEST_F(ArchiveEngineTest, SampleBoundaryPreservesAllRecordsAt64MiB) {
     auto compressed = engine.compress({.inputPath = temp_.path() / "sample-boundary.fastq",
                                        .matePath = {},
                                        .outputPath = temp_.path() / "sample-boundary.fqc",
-                                       .profile = format::DatasetProfile::kIllumina,
+                                       .profile = std::nullopt,
                                        .memoryLimitBytes = 64 * 1024 * 1024,
                                        .forceOverwrite = true});
     ASSERT_TRUE(compressed) << compressed.error().message;
+    EXPECT_EQ(compressed->profile, format::DatasetProfile::kIllumina);
     EXPECT_EQ(compressed->recordCount, static_cast<std::uint64_t>(kRecordCount));
 
     auto decompressed = engine.decompress({.inputPath = temp_.path() / "sample-boundary.fqc",
@@ -294,26 +295,34 @@ TEST_F(ArchiveEngineTest, SampleBoundaryPreservesAllRecordsAt64MiB) {
 }
 
 // 64 MiB is low enough that the frame budget binds. K=1 must frame exactly
-// like the sequential reader; otherwise --parse-workers 0/1 archives diverge
-// even though both cover the same records.
+// like the sequential reader both with an explicit profile (sampling skipped)
+// and in auto mode (sampling enabled); otherwise --parse-workers 0/1 archives
+// diverge even though both cover the same records.
 TEST_F(ArchiveEngineTest, SequentialAndSingleParserFrameIdenticallyAt64MiB) {
     constexpr int kRecordCount = 20'000;
     temp_.writeFile("k0-k1.fastq", makeShortFastq(kRecordCount));
 
     ArchiveEngine engine;
-    for (const std::size_t parseWorkers : {std::size_t{0}, std::size_t{1}}) {
-        const auto output = "k0-k1-" + std::to_string(parseWorkers) + ".fqc";
-        auto compressed = engine.compress({.inputPath = temp_.path() / "k0-k1.fastq",
-                                           .matePath = {},
-                                           .outputPath = temp_.path() / output,
-                                           .profile = format::DatasetProfile::kIllumina,
-                                           .memoryLimitBytes = 64 * 1024 * 1024,
-                                           .parseWorkers = parseWorkers,
-                                           .forceOverwrite = true});
-        ASSERT_TRUE(compressed) << compressed.error().message;
-        EXPECT_EQ(compressed->recordCount, static_cast<std::uint64_t>(kRecordCount));
+    for (const std::optional<format::DatasetProfile> profile :
+         {std::optional<format::DatasetProfile>{format::DatasetProfile::kIllumina},
+          std::optional<format::DatasetProfile>{std::nullopt}}) {
+        const std::string tag = profile.has_value() ? "explicit" : "auto";
+        for (const std::size_t parseWorkers : {std::size_t{0}, std::size_t{1}}) {
+            const auto output = "k0-k1-" + tag + "-" + std::to_string(parseWorkers) + ".fqc";
+            auto compressed = engine.compress({.inputPath = temp_.path() / "k0-k1.fastq",
+                                               .matePath = {},
+                                               .outputPath = temp_.path() / output,
+                                               .profile = profile,
+                                               .memoryLimitBytes = 64 * 1024 * 1024,
+                                               .parseWorkers = parseWorkers,
+                                               .forceOverwrite = true});
+            ASSERT_TRUE(compressed) << compressed.error().message;
+            EXPECT_EQ(compressed->recordCount, static_cast<std::uint64_t>(kRecordCount));
+        }
+        EXPECT_EQ(temp_.readFile("k0-k1-" + tag + "-0.fqc"),
+                  temp_.readFile("k0-k1-" + tag + "-1.fqc"))
+            << tag;
     }
-    EXPECT_EQ(temp_.readFile("k0-k1-0.fqc"), temp_.readFile("k0-k1-1.fqc"));
 }
 
 // BUG-1 regression: genuine trailing \r inside sequence/quality must survive
@@ -488,6 +497,47 @@ TEST_F(ArchiveEngineTest, RejectsPairedLineAboveTwoReaderMemoryCap) {
     EXPECT_EQ(result.error().code, ErrorCode::kFormatError);
     EXPECT_NE(result.error().message.find("exceeds maximum length"), std::string::npos);
     EXPECT_FALSE(std::filesystem::exists(temp_.path() / "paired-long.fqc"));
+}
+
+TEST_F(ArchiveEngineTest, ExplicitProfileSkipsSamplingAndCompressesLongReads) {
+    // 未标注平台的 2 kbp 长读在 auto 下因特征模糊会被拒绝；显式指定 profile 时
+    // 直接跳过主线程采样并走并行解析路径，round-trip 保持逐字节一致。
+    std::string input;
+    for (int i = 0; i < 64; ++i) {
+        input += "@long_" + std::to_string(i) + "\n";
+        input += std::string(2000, 'A') + "\n+\n";
+        input += std::string(2000, 'I') + "\n";
+    }
+    temp_.writeFile("unmarked-long.fastq", input);
+
+    ArchiveEngine engine;
+    auto autoResult = engine.compress({.inputPath = temp_.path() / "unmarked-long.fastq",
+                                       .matePath = {},
+                                       .outputPath = temp_.path() / "auto.fqc",
+                                       .profile = std::nullopt,
+                                       .memoryLimitBytes = 64 * 1024 * 1024,
+                                       .parseWorkers = 4,
+                                       .forceOverwrite = true});
+    ASSERT_FALSE(autoResult);
+    EXPECT_EQ(autoResult.error().code, ErrorCode::kUsageError);
+
+    auto explicitResult = engine.compress({.inputPath = temp_.path() / "unmarked-long.fastq",
+                                           .matePath = {},
+                                           .outputPath = temp_.path() / "explicit.fqc",
+                                           .profile = format::DatasetProfile::kOnt,
+                                           .memoryLimitBytes = 64 * 1024 * 1024,
+                                           .parseWorkers = 4,
+                                           .forceOverwrite = true});
+    ASSERT_TRUE(explicitResult) << explicitResult.error().message;
+    EXPECT_EQ(explicitResult->profile, format::DatasetProfile::kOnt);
+    EXPECT_EQ(explicitResult->recordCount, 64U);
+
+    auto decompressed = engine.decompress({.inputPath = temp_.path() / "explicit.fqc",
+                                           .outputPath = temp_.path() / "explicit.out.fastq",
+                                           .memoryLimitBytes = 64 * 1024 * 1024,
+                                           .forceOverwrite = true});
+    ASSERT_TRUE(decompressed) << decompressed.error().message;
+    EXPECT_EQ(temp_.readFile("explicit.out.fastq"), input);
 }
 
 }  // namespace fqc::commands::test

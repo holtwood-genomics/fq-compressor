@@ -27,9 +27,12 @@ inline constexpr std::size_t kDefaultMaxFastqLineBytes = std::size_t{64} * 1024 
 class FastqParser {
 public:
     /// `maxLineBytes` bounds a single line before it is handed to validation;
-    /// defaults to `kDefaultMaxFastqLineBytes`.
+    /// defaults to `kDefaultMaxFastqLineBytes`. `bufferMode` defaults to
+    /// `kUnbuffered` so callers that hand the stream to another reader keep
+    /// exact stream positioning; forward-only pipeline parsers pass `kBuffered`.
     explicit FastqParser(std::istream& stream,
-                         std::size_t maxLineBytes = kDefaultMaxFastqLineBytes);
+                         std::size_t maxLineBytes = kDefaultMaxFastqLineBytes,
+                         LineBufferMode bufferMode = LineBufferMode::kUnbuffered);
 
     [[nodiscard]] auto readRecord() -> Result<std::optional<ReadRecord>>;
 
