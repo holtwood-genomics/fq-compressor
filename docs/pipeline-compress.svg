@@ -14,8 +14,8 @@
   <text x="864" y="66" font-size="12" fill="#111827">in-flight credit（源端取得 / 有序端归还）</text>
   <rect x="30" y="130" width="130" height="96" rx="10" fill="#f9fafb" stroke="#9ca3af" stroke-width="1.5"/>
   <text x="95.0" y="152" text-anchor="middle" font-size="14" font-weight="bold" fill="#111827">主线程</text>
-  <text x="95.0" y="172" text-anchor="middle" font-size="11" fill="#6b7280">profile 采样</text>
-  <text x="95.0" y="189" text-anchor="middle" font-size="11" fill="#6b7280">≤5 万条 / 512 MiB</text>
+  <text x="95.0" y="172" text-anchor="middle" font-size="11" fill="#6b7280">auto：≤5 万条/512 MiB</text>
+  <text x="95.0" y="189" text-anchor="middle" font-size="11" fill="#6b7280">显式：跳过采样</text>
   <text x="95.0" y="206" text-anchor="middle" font-size="11" fill="#6b7280">内存预算推导</text>
   <rect x="210" y="130" width="180" height="96" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
   <text x="300.0" y="152" text-anchor="middle" font-size="14" font-weight="bold" fill="#111827">parser × K</text>
@@ -52,7 +52,7 @@
   <path d="M 485,378 L 485,210" fill="none" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="none" marker-end="url(#arrow-blue)"/>
   <text x="497" y="300" font-size="11" fill="#2563eb">汇入 q1</text>
   <path d="M 95,226 L 95,262 L 340,262 L 340,230" fill="none" stroke="#9ca3af" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow-gray)"/>
-  <text x="218" y="256" text-anchor="middle" font-size="10.5" fill="#6b7280">采样记录 = 累积器种子（worker 0）</text>
+  <text x="218" y="256" text-anchor="middle" font-size="10.5" fill="#6b7280">auto 采样记录 = worker 0 种子</text>
   <path d="M 390,158 L 438,158" fill="none" stroke="#ea580c" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arrow-orange)"/>
   <text x="414" y="150" text-anchor="middle" font-size="10" fill="#ea580c">admit</text>
   <path d="M 1010,300 L 1106,300 L 1120,314 L 1120,364 L 1010,364 Z" fill="#f9fafb" stroke="#9ca3af" stroke-width="1.5"/>

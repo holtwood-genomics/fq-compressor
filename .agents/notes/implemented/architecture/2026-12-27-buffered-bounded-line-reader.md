@@ -79,8 +79,10 @@ Status: implemented
   报 `kIOError`。
 - 差分 fuzz（`tests/fuzz/fastq_parser_fuzz.cpp`）：后缀解析切换为 `kBuffered`，与前段
   `kUnbuffered` 自动交叉差分，11 秒 608,760 次执行无崩溃或不一致。
-- `clang-debug` / `clang-tsan` / `clang-asan` / `clang-release`：22/22 全部通过；
-  `clang-tidy-19` 在生产文件零告警。
+- `clang-debug` / `clang-tsan` / `clang-asan` / `clang-release`：22/22 全部通过。
+  静态检查门禁以 CI 锚定的 clang-tidy-18 为准；本机 clang-tidy-19 对
+  `src/io/bounded_line_reader.cpp` 无告警，但其全文件扫描其他生产文件会命中
+  与本次改动无关的既有版本差异告警，因此不把“19 全量零告警”作为验收口径。
 - 同窗口 A/B（128 MiB realistic × 5，`--profile auto`，`byte_eq=True`）：
   `seq0` 207.5 [195.2..213.0] → 290.7 [276.6..293.4] MiB/s（+40.1%）；
   `par4` 335.6 [332.3..359.1] → 385.9 [348.1..395.2] MiB/s（+15.0%）。

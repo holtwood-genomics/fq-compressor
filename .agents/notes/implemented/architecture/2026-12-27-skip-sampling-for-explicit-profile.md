@@ -69,8 +69,10 @@ Status: implemented
 - 新增 `ArchiveEngineTest.ExplicitProfileSkipsSamplingAndCompressesLongReads`：未标注
   长读在 `auto` 下报错，在显式 `--profile ont` + `parseWorkers=4` 下正常压缩并逐字节
   round-trip。
-- `clang-debug` / `clang-tsan` / `clang-asan` / `clang-release`：22/22 全部通过；
-  `clang-tidy-19` 对 `archive_engine.cpp` 零告警。
+- `clang-debug` / `clang-tsan` / `clang-asan` / `clang-release`：22/22 全部通过。
+  静态检查门禁以 CI 锚定的 clang-tidy-18 为准；本机 clang-tidy-19 对
+  `archive_engine.cpp` 的全文件扫描会命中既有共享头/旧代码的版本差异告警，
+  因此不把“19 零告警”作为验收口径。
 - 同窗口 A/B（`tests/e2e/test_performance.sh`，256 MiB realistic × 5，显式 profile，
   含本优化与 `kBuffered` 组合）：
   - `illumina_256mib`：364.20 [353.94..386.61] → 440.87 [433.27..474.15] MiB/s（+21.1%），压缩比 3.3313× 一致；
