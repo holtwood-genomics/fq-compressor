@@ -454,7 +454,27 @@ TEST_F(ArchiveEngineTest, DerivesFastqLineCapFromMemoryAndReaderFanout) {
     EXPECT_LE(maxFastqLineBytesFor(64 * kMiB, 64), maxFastqLineBytesFor(64 * kMiB, 4));
 }
 
-TEST_F(ArchiveEngineTest, RejectsLineAboveMemoryDerivedCapBeforePipeline) {
+TEST_F(ArchiveEngineTest, RejectsLineAboveMemoryDerivedCapDuringAutoSampling) {
+    const auto cap = maxFastqLineBytesFor(64 * 1024 * 1024, 4);
+    std::string input =
+        "@long\n" + std::string(cap + 1, 'A') + "\n+\n" + std::string(cap + 1, 'I') + "\n";
+    temp_.writeFile("long.fastq", input);
+
+    ArchiveEngine engine;
+    auto result = engine.compress({.inputPath = temp_.path() / "long.fastq",
+                                   .matePath = {},
+                                   .outputPath = temp_.path() / "long.fqc",
+                                   .profile = std::nullopt,
+                                   .memoryLimitBytes = 64 * 1024 * 1024,
+                                   .parseWorkers = 4,
+                                   .forceOverwrite = true});
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().code, ErrorCode::kFormatError);
+    EXPECT_NE(result.error().message.find("exceeds maximum length"), std::string::npos);
+    EXPECT_FALSE(std::filesystem::exists(temp_.path() / "long.fqc"));
+}
+
+TEST_F(ArchiveEngineTest, RejectsLineAboveMemoryDerivedCapInParallelWorker) {
     const auto cap = maxFastqLineBytesFor(64 * 1024 * 1024, 4);
     std::string input =
         "@long\n" + std::string(cap + 1, 'A') + "\n+\n" + std::string(cap + 1, 'I') + "\n";
