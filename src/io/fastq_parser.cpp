@@ -18,12 +18,14 @@ auto FastqParser::readRecord() -> Result<std::optional<ReadRecord>> {
     }
 
     auto& idLine = idLine_;
+    std::uint64_t headerStart = bytesConsumed_;
     FQC_TRY_ASSIGN(hasHeader, readLineChecked(idLine));
     if (!hasHeader) {
         return std::optional<ReadRecord>{};
     }
 
     while (idLine.empty()) {
+        headerStart = bytesConsumed_;
         FQC_TRY_ASSIGN(hasNextHeader, readLineChecked(idLine));
         if (!hasNextHeader) {
             return std::optional<ReadRecord>{};
@@ -75,6 +77,7 @@ auto FastqParser::readRecord() -> Result<std::optional<ReadRecord>> {
         return std::unexpected(formatError("quality length does not match sequence length"));
     }
 
+    lastRecordStartBytes_ = headerStart;
     return std::optional<ReadRecord>(std::move(record));
 }
 

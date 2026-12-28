@@ -519,6 +519,36 @@ TEST_F(ArchiveEngineTest, RejectsPairedLineAboveTwoReaderMemoryCap) {
     EXPECT_FALSE(std::filesystem::exists(temp_.path() / "paired-long.fqc"));
 }
 
+TEST_F(ArchiveEngineTest, ParallelParseDoesNotDuplicateRecordAcrossBlankLineBoundary) {
+    // 33 B 输入在 K=2 时 step=17：r0 在偏移 16 结束，空行占偏移 16，
+    // r1 header 从偏移 17（也就是 worker 0 的 chunkEnd）开始。所有权必须按
+    // 空行后的真实 header 起点判定，不能用上一条记录的结束位置代理。
+    const std::string input = "@r0\nACGT\n+\nIIII\n\n@r1\nTGCA\n+\nJJJJ\n";
+    const std::string canonical = "@r0\nACGT\n+\nIIII\n@r1\nTGCA\n+\nJJJJ\n";
+    ASSERT_EQ(input.size(), 33U);
+    ASSERT_EQ(input[16], '\n');
+    ASSERT_EQ(input[17], '@');
+    temp_.writeFile("blank-boundary.fastq", input);
+
+    ArchiveEngine engine;
+    auto compressed = engine.compress({.inputPath = temp_.path() / "blank-boundary.fastq",
+                                       .matePath = {},
+                                       .outputPath = temp_.path() / "blank-boundary.fqc",
+                                       .profile = format::DatasetProfile::kIllumina,
+                                       .memoryLimitBytes = 64 * 1024 * 1024,
+                                       .parseWorkers = 2,
+                                       .forceOverwrite = true});
+    ASSERT_TRUE(compressed) << compressed.error().message;
+    EXPECT_EQ(compressed->recordCount, 2U);
+
+    auto decompressed = engine.decompress({.inputPath = temp_.path() / "blank-boundary.fqc",
+                                           .outputPath = temp_.path() / "blank-boundary.out.fastq",
+                                           .memoryLimitBytes = 64 * 1024 * 1024,
+                                           .forceOverwrite = true});
+    ASSERT_TRUE(decompressed) << decompressed.error().message;
+    EXPECT_EQ(temp_.readFile("blank-boundary.out.fastq"), canonical);
+}
+
 TEST_F(ArchiveEngineTest, ExplicitProfileSkipsSamplingAndCompressesLongReads) {
     // 未标注平台的 2 kbp 长读在 auto 下因特征模糊会被拒绝；显式指定 profile 时
     // 直接跳过主线程采样并走并行解析路径，round-trip 保持逐字节一致。

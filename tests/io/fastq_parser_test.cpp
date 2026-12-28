@@ -40,6 +40,22 @@ TEST(FastqParserTest, ReturnsNulloptAtEof) {
     EXPECT_FALSE(second->has_value());
 }
 
+TEST(FastqParserTest, TracksLastRecordStartAfterSkippedBlankLines) {
+    const std::string input = "\n\n@read1\nACGT\n+\nIIII\n\n\n@read2\nTGCA\n+\nJJJJ\n";
+    std::istringstream stream(input);
+    FastqParser parser(stream);
+
+    auto first = parser.readRecord();
+    ASSERT_TRUE(first.has_value());
+    ASSERT_TRUE(first->has_value());
+    EXPECT_EQ(parser.lastRecordStartBytes(), input.find("@read1"));
+
+    auto second = parser.readRecord();
+    ASSERT_TRUE(second.has_value());
+    ASSERT_TRUE(second->has_value());
+    EXPECT_EQ(parser.lastRecordStartBytes(), input.find("@read2"));
+}
+
 TEST(FastqParserTest, RejectsMissingAtSign) {
     std::istringstream input("read1\nACGT\n+\nIIII\n");
     FastqParser parser(input);

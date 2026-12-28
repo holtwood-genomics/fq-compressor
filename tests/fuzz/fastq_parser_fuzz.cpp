@@ -87,6 +87,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
             break;
         }
         recordStarts.push_back(skipBlankLines(input, static_cast<std::size_t>(before)));
+        fuzzCheck(parser.lastRecordStartBytes() == static_cast<std::uint64_t>(recordStarts.back()));
         records.push_back(std::move(**record));
         std::vector<fqc::ReadRecord> oneRecord;
         oneRecord.push_back(records.back());

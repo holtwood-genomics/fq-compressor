@@ -403,7 +403,7 @@ $fqc compress   -i R1.fastq.gz -2 R2.fastq.gz -o paired.fqc <span class="c"># �
         <h3><span class="kicker">Parallelism</span>并行执行架构</h3>
         <p><b>帧边界天然独立</b>，是多帧并行编码的切分点。编解码器状态保持帧内局部或 worker 内局部，worker 间无需共享可变状态。</p>
         <ul>
-          <li><b>压缩路径</b>：未压缩普通文件走阶段 H 的<b>数据并行解析</b>——K 个 parser 各自打开独立 <code>ifstream</code>，按字节块切分并做记录边界对齐，帧以 <code>(chunkId, localId)</code> 标记；N 个 encoder worker（<code>N=min(K,4)</code>）并行编码并压缩（CPU 密集、乱序完成）；writer 用 <code>ChunkOrderer</code> 按字典序提交。两条<b>有界 MPMC 队列</b>解耦三段，跨阶段 in-flight credit 同时覆盖队列、worker 和保序等待区。</li>
+          <li><b>压缩路径</b>：未压缩普通文件走阶段 H 的<b>数据并行解析</b>——K 个 parser 各自打开独立 <code>ifstream</code>，按字节块切分并做记录边界对齐；记录所有权按空行后的真实 header 起点判定，帧以 <code>(chunkId, localId)</code> 标记；N 个 encoder worker（<code>N=min(K,4)</code>）并行编码并压缩（CPU 密集、乱序完成）；writer 用 <code>ChunkOrderer</code> 按字典序提交。两条<b>有界 MPMC 队列</b>解耦三段，跨阶段 in-flight credit 同时覆盖队列、worker 和保序等待区。</li>
           <li><b>解压路径</b>：reader 线程用 <code>ArchiveReader::readRawFrame</code> 做纯 I/O 读帧（每帧带递增帧 id）；N 个 decoder worker 并行 <code>decodeRawFrame</code>；writer 线程经 reorder buffer 按帧 id 有序提交后做滚动全局校验和再交给 RecordSink。</li>
           <li><b>非并行路径</b>：gzip / stdin / 双端走单 reader 顺序解析（双端 R1/R2 锁步不并行切块）。</li>
         </ul>

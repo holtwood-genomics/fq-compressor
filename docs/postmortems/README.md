@@ -33,3 +33,4 @@ CHANGELOG 只记"做了什么"，这里记"为什么发生、如何定位、如�
 | 2026-08-04 | 并行边界对齐静默丢弃畸形记录 | critical | closed |
 | 2026-09-21 | reorder 等待区无界与并行 credit 环形等待 | high | closed |
 | 2026-09-21 | parser 扇出与 encoder 池过度绑定 | medium | closed |
+| 2026-12-28 | 并行解析空行跨界导致记录重复压缩 | critical | closed |

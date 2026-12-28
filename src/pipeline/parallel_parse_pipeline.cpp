@@ -472,6 +472,14 @@ auto ParallelParsePipeline::run(std::vector<ReadRecord> initialRecords,
                         if (!record->has_value()) {
                             break;  // EOF (last chunk)
                         }
+                        // recordStart 在循环尾部只是“下一次继续读取”的探测位置：
+                        // parser 会先跳过记录间空行，因此真实 header 可能落到下一
+                        // chunk。所有权必须按 header 起点判定；越过边界的记录即使
+                        // 已被本 worker 私有流读到，也交由下一 worker 发射，避免双写。
+                        const auto currentRecordStart = parseBase + parser.lastRecordStartBytes();
+                        if (currentRecordStart >= chunkEnd) {
+                            break;
+                        }
                         recordStart = parseBase + parser.bytesConsumed();
                         localLogical += canonicalFastqBytes(**record);
                         if (auto closed = accumulator.append(std::move(**record))) {

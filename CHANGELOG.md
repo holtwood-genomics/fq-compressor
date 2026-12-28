@@ -19,6 +19,11 @@
   共用同一值；默认 16 GiB 仍被 64 MiB 封顶，64 MiB 下双端/K=4 分别收紧为 1.5 MiB /
   768 KiB。详见
   `.agents/notes/implemented/bug-fix/2026-12-26-memory-limit-linked-line-cap.md`。
+- **并行解析的记录间空行所有权**：chunk 边界落在两条记录之间的空行段时，不再把
+  下一条记录同时发给两个 parser worker 造成静默重复；所有权改按空行后的真实
+  header 起点判定。决策细节见
+  `.agents/notes/implemented/bug-fix/2026-12-28-parallel-blank-line-chunk-ownership.md`；
+  → 详见 [docs/postmortems/2026-12-28-parallel-blank-line-duplicate.md](docs/postmortems/2026-12-28-parallel-blank-line-duplicate.md)
 
 ### 性能
 

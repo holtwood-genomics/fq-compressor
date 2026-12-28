@@ -44,6 +44,15 @@ public:
         return bytesConsumed_;
     }
 
+    /// Logical byte offset of the most recently returned record's header line,
+    /// relative to this parser's first byte and measured in the same units as
+    /// `bytesConsumed()`. Blank physical lines skipped before that header are
+    /// not included. The value is meaningful only after `readRecord()` returns
+    /// a record.
+    [[nodiscard]] auto lastRecordStartBytes() const noexcept -> std::uint64_t {
+        return lastRecordStartBytes_;
+    }
+
 private:
     [[nodiscard]] auto readLine(std::string& line) -> bool;
     /// Read one physical line, distinguishing clean EOF (`false`) from a
@@ -61,6 +70,7 @@ private:
     BoundedLineReader lineReader_;
     std::uint64_t lineNumber_ = 0;
     std::uint64_t bytesConsumed_ = 0;
+    std::uint64_t lastRecordStartBytes_ = 0;
     bool eof_ = false;
     bool streamError_ = false;
     /// Set when a read line exceeded `maxLineBytes_`; the next readRecord

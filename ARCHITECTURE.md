@@ -130,8 +130,9 @@ K=8 约 27–28 MiB、解压约 21 MiB（顺序归档），均低于预算。兼
 ## 执行架构
 
 压缩路径使用多帧并行编码流水线。未压缩普通文件走阶段 H 的数据并行解析：K 个 parser
-各自打开独立 ifstream，按字节块切分并做记录边界对齐，帧以 `(chunkId, localId)` 标记，
-writer 用 `ChunkOrderer` 按字典序提交。gzip / stdin / 双端仍用单 reader 顺序解析。
+各自打开独立 ifstream，按字节块切分并做记录边界对齐；记录所有权按空行后的真实
+header 起点判定，帧以 `(chunkId, localId)` 标记，writer 用 `ChunkOrderer` 按字典序提交。
+gzip / stdin / 双端仍用单 reader 顺序解析。
 N 个 encoder worker 并行编码并压缩（2-bit 打包 + measure + 逻辑校验和 + zstd×3，默认
 `N=min(K,4)`，CPU 密集、乱序完成），writer 拼装帧头并写盘（纯 I/O）。parser 与 encoder
 的并行度不再绑定，避免提高字节块切分度数时同步放大 CPU 编码线程。两条有界 MPMC 队列解耦三段；源端提交帧前

@@ -16,7 +16,8 @@ Status: implemented
 
 1. 先用 `FastqParser` 顺序解析，并逐条喂给 `encodeFrame`；只有 parser 与 encode
    都成功的输入才视为“生产有效”，收集这些记录的起始偏移。偏移通过跳过
-   `\n` / `\r\n` 空行计算，与 parser 的 CRLF 规范化一致。
+   `\n` / `\r\n` 空行独立计算，同时与 parser 报告的 `lastRecordStartBytes()`
+   交叉断言，防止空行偏移口径漂移。
 2. 用输入首尾字节与长度哈希出一个切分点，构造从该点开始的流并调用
    `findFirstRecordStart`。
 3. 当顺序解析且 encode 全部成功时通过独立于 `NDEBUG` 的 `fuzzCheck`（失败即 `std::abort()`）断言：
@@ -42,12 +43,14 @@ Status: implemented
 
 - 每次 fuzz 输入多一次对齐扫描与最多一次后缀解析；本地 15 秒参数短跑为 16 秒
   672,771 次执行，仍在 CI 预算内。
-- 有效输入的任何偏移/记录序列漂移会触发断言；无效输入仍主要依赖 ASan/UBSan
-  捕获越界与 UB。
+- 有效输入的任何对齐偏移/后缀记录序列漂移会触发断言；无效输入仍主要依赖 ASan/UBSan
+  捕获越界与 UB。该 harness 不模拟 worker 的 chunk 发射所有权，记录间空行跨
+  chunk 导致的重复发射由[并行 chunk 所有权修复](../bug-fix/2026-12-28-parallel-blank-line-chunk-ownership.md)
+  的集成回归覆盖。
 - 不改变生产代码与既有单测；CI 命令无需调整。
 
 ## Verification
 
 - `clang-fuzz` 构建通过；`fastq_parser_fuzz` 使用 `tests/fixtures/sequential-v2/input_*.fastq`
-  种子运行 15 秒参数（实际 16 秒），672,771 runs，无断言/崩溃。
+  种子运行 10 秒参数（实际 11 秒），636,280 runs，无断言/崩溃。
 - 既有 `parallel_parse_pipeline_test` 与 `fastq_parser_test` 继续通过。
